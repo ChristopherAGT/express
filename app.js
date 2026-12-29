@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = "cameraFill.v1";
 const CONFIG_KEY = "cameraFill.supabase";
-const categories = ["Todos","Cervezas","Gaseosas","Aguas","Jugos","Energéticas","Otros"];
+const categories = ["Todos","Hidratante","Gaseosas","Aguas","Jugos","Energéticas","Otros"];
 const defaultState = () => ({
   cameras:["Cámara Principal"], activeCamera:"Cámara Principal",
   products:[], sessions:[], current:{id:uid(),camera:"Cámara Principal",items:[],startedAt:new Date().toISOString()}
