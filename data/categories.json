@@ -1,0 +1,30 @@
+[
+  {
+    "id": "hidratantes",
+    "name": "Hidratantes",
+    "folder": "catalog/hidratantes/products.json",
+    "image": "assets/products/hidratantes/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "energizante-agua",
+    "name": "Energizante / Agua",
+    "folder": "catalog/energizante-agua/products.json",
+    "image": "assets/products/energizante-agua/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "jugos",
+    "name": "Jugos",
+    "folder": "catalog/jugos/products.json",
+    "image": "assets/products/jugos/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "gaseosas",
+    "name": "Gaseosas",
+    "folder": "catalog/gaseosas/products.json",
+    "image": "assets/products/gaseosas/portada.jpg",
+    "active": true
+  }
+]
