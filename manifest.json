@@ -1,0 +1,9 @@
+{
+  "name": "CAMERA FILL - Asistente de llenado",
+  "short_name": "CAMERA FILL",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#061122",
+  "theme_color": "#071326",
+  "icons": [{"src":"assets/camera-fill-icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]
+}
