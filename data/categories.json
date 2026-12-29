@@ -1,30 +1,114 @@
 [
   {
-    "id": "hidratantes",
-    "name": "Hidratantes",
-    "folder": "catalog/hidratantes/products.json",
-    "image": "assets/products/hidratantes/portada.jpg",
+    "id": "fogel01",
+    "name": "Té / Rehidratante",
+    "folder": "catalog/fogel1/products.json",
+    "image": "assets/products/fogel1/portada.jpg",
     "active": true
   },
   {
-    "id": "energizante-agua",
-    "name": "Energizante / Agua",
-    "folder": "catalog/energizante-agua/products.json",
-    "image": "assets/products/energizante-agua/portada.jpg",
+    "id": "fogel02",
+    "name": "Agua Pura",
+    "folder": "catalog/fogel02/products.json",
+    "image": "assets/products/fogel02/portada.jpg",
     "active": true
   },
   {
-    "id": "jugos",
+    "id": "fogel03",
     "name": "Jugos",
-    "folder": "catalog/jugos/products.json",
-    "image": "assets/products/jugos/portada.jpg",
+    "folder": "catalog/fogel03/products.json",
+    "image": "assets/products/fogel03/portada.jpg",
     "active": true
   },
   {
-    "id": "gaseosas",
-    "name": "Gaseosas",
-    "folder": "catalog/gaseosas/products.json",
-    "image": "assets/products/gaseosas/portada.jpg",
+    "id": "fogel04",
+    "name": "Gaseosas 01",
+    "folder": "catalog/fogel04/products.json",
+    "image": "assets/products/fogel04/portada.jpg",
     "active": true
-  }
+  },
+  {
+    "id": "fogel05",
+    "name": "Gaseosas 02",
+    "folder": "catalog/fogel05/products.json",
+    "image": "assets/products/fogel05/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel06",
+    "name": "Gaseosas 03",
+    "folder": "catalog/fogel06/products.json",
+    "image": "assets/products/fogel06/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel07",
+    "name": "Gaseosas 04",
+    "folder": "catalog/fogel07/products.json",
+    "image": "assets/products/fogel07/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel08",
+    "name": "Gaseosas 05",
+    "folder": "catalog/fogel08/products.json",
+    "image": "assets/products/fogel08/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel09",
+    "name": "Gaseosas 06",
+    "folder": "catalog/fogel09/products.json",
+    "image": "assets/products/fogel09/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel10",
+    "name": "Cervezas 01",
+    "folder": "catalog/fogel10/products.json",
+    "image": "assets/products/fogel10/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel11",
+    "name": "Cervezas 02",
+    "folder": "catalog/fogel11/products.json",
+    "image": "assets/products/fogel11/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel12",
+    "name": "Cervezas 03",
+    "folder": "catalog/fogel12/products.json",
+    "image": "assets/products/fogel12/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel13",
+    "name": "Cervezas 04",
+    "folder": "catalog/fogel13/products.json",
+    "image": "assets/products/fogel13/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel14",
+    "name": "Cervezas 05",
+    "folder": "catalog/fogel14/products.json",
+    "image": "assets/products/fogel14/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel15",
+    "name": "Cervezas 06",
+    "folder": "catalog/fogel15/products.json",
+    "image": "assets/products/fogel15/portada.jpg",
+    "active": true
+  },
+  {
+    "id": "fogel16",
+    "name": "Licores",
+    "folder": "catalog/fogel16/products.json",
+    "image": "assets/products/fogel16/portada.jpg",
+    "active": true
+  },
 ]
