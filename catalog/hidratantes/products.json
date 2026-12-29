@@ -1,0 +1,20 @@
+[
+  {
+    "id": "hid-001",
+    "name": "Gatorade",
+    "barcode": "",
+    "image": "assets/products/hidratantes/gatorade.jpg"
+  },
+  {
+    "id": "hid-002",
+    "name": "Powerade",
+    "barcode": "",
+    "image": "assets/products/hidratantes/powerade.jpg"
+  },
+  {
+    "id": "hid-003",
+    "name": "Hidra Vida",
+    "barcode": "",
+    "image": "assets/products/hidratantes/hidra-vida.jpg"
+  }
+]
