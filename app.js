@@ -1,3 +1,4 @@
+
 const $ = (id) => document.getElementById(id);
 
 const STORAGE_KEY = "cameraFill.v1";
@@ -5,6 +6,15 @@ const CONFIG_KEY = "cameraFill.supabase";
 
 let categories = [];
 let catalogLoaded = false;
+let activeCategory = "Todos";
+let pendingPhoto = "";
+let supabaseBusy = false;
+let saveTimer = null;
+let collectionMode = false;
+
+const uid = () => crypto.randomUUID
+  ? crypto.randomUUID()
+  : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 
 const defaultState = () => ({
   cameras: ["Cámara Principal"],
@@ -15,30 +25,32 @@ const defaultState = () => ({
     id: uid(),
     camera: "Cámara Principal",
     items: [],
-    startedAt: new Date().toISOString()
+    startedAt: new Date().toISOString(),
+    status: "selection"
   }
 });
 
-let state = loadState();
-let config = loadConfig();
-let activeCategory = "Todos";
-let pendingPhoto = "";
-let supabaseBusy = false;
-let saveTimer;
-
-/* =========================================================
-   UTILIDADES Y ALMACENAMIENTO
-========================================================= */
-
-function uid() {
-  return crypto.randomUUID
-    ? crypto.randomUUID()
-    : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
-}
-
 function loadState() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved || typeof saved !== "object") return defaultState();
+
+    const base = defaultState();
+
+    return {
+      ...base,
+      ...saved,
+      cameras: Array.isArray(saved.cameras) ? saved.cameras : base.cameras,
+      products: Array.isArray(saved.products) ? saved.products : [],
+      sessions: Array.isArray(saved.sessions) ? saved.sessions : [],
+      current: {
+        ...base.current,
+        ...(saved.current || {}),
+        items: Array.isArray(saved.current?.items)
+          ? saved.current.items
+          : []
+      }
+    };
   } catch {
     return defaultState();
   }
@@ -55,63 +67,123 @@ function loadConfig() {
   }
 }
 
+let state = loadState();
+let config = loadConfig();
+
 function saveLocal() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-function toast(msg) {
-  const t = $("toast");
-  if (!t) return;
+function toast(message) {
+  const element = $("toast");
+  if (!element) return;
 
-  t.textContent = msg;
-  t.classList.add("show");
+  element.textContent = message;
+  element.classList.add("show");
 
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove("show"), 2400);
+
+  toast.timer = setTimeout(() => {
+    element.classList.remove("show");
+  }, 2400);
 }
 
-function escapeHtml(s = "") {
-  return String(s).replace(/[&<>"']/g, c => ({
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#39;"
-  }[c]));
-}
-
-function itemFor(id) {
-  return state.current.items.find(x => x.productId === id);
-}
-
-function productFor(id) {
-  return state.products.find(x => x.id === id);
-}
-
-function itemTotal() {
-  return state.current.items.reduce(
-    (a, x) => a + Math.max(0, Number(x.qty) || 0),
-    0
-  );
-}
-
-function selectedCount() {
-  return state.current.items.filter(x => x.qty > 0).length;
-}
-
-function collectedCount() {
-  return state.current.items.filter(
-    x => x.qty > 0 && x.collected
-  ).length;
+  }[char]));
 }
 
 function defaultPhoto() {
   return "assets/camera-fill-icon.png";
 }
 
-function photoOf(p) {
-  return p.photo || p.image || defaultPhoto();
+function photoOf(product) {
+  return product.photo || product.image || defaultPhoto();
 }
+
+function itemFor(id) {
+  return state.current.items.find(item =>
+    String(item.productId) === String(id)
+  );
+}
+
+function productFor(id) {
+  return state.products.find(product =>
+    String(product.id) === String(id)
+  );
+}
+
+function selectedItems() {
+  return state.current.items.filter(item => item.qty > 0);
+}
+
+function selectedCount() {
+  return selectedItems().length;
+}
+
+function itemTotal() {
+  return selectedItems().reduce(
+    (total, item) => total + Number(item.qty || 0),
+    0
+  );
+}
+
+function collectedCount() {
+  return selectedItems().filter(item => item.collected).length;
+}
+
+function pendingCount() {
+  return selectedCount() - collectedCount();
+}
+
+/* =========================================================
+   COMPATIBILIDAD Y ESTRUCTURA
+========================================================= */
+
+function ensureState() {
+  if (!Array.isArray(state.cameras)) state.cameras = [];
+  if (!Array.isArray(state.products)) state.products = [];
+  if (!Array.isArray(state.sessions)) state.sessions = [];
+
+  if (!state.current || typeof state.current !== "object") {
+    state.current = defaultState().current;
+  }
+
+  if (!Array.isArray(state.current.items)) {
+    state.current.items = [];
+  }
+
+  if (!state.current.id) state.current.id = uid();
+
+  if (!state.current.startedAt) {
+    state.current.startedAt = new Date().toISOString();
+  }
+
+  if (!state.current.status) {
+    state.current.status = "selection";
+  }
+
+  if (!state.activeCamera) {
+    state.activeCamera = state.cameras[0] || "Cámara Principal";
+  }
+
+  if (!state.current.camera) {
+    state.current.camera = state.activeCamera;
+  }
+
+  state.current.items.forEach(item => {
+    if (typeof item.collected !== "boolean") {
+      item.collected = false;
+    }
+  });
+}
+
+ensureState();
 
 /* =========================================================
    CATÁLOGO JSON
@@ -124,16 +196,16 @@ async function loadCatalog() {
     });
 
     if (!response.ok) {
-      throw new Error("No se pudo cargar data/categories.json");
+      throw new Error("No se pudo cargar categories.json");
     }
 
-    const cameraData = await response.json();
+    const data = await response.json();
 
-    if (!Array.isArray(cameraData)) {
+    if (!Array.isArray(data)) {
       throw new Error("Formato incorrecto en categories.json");
     }
 
-    categories = cameraData.filter(camera =>
+    categories = data.filter(camera =>
       camera &&
       camera.id &&
       camera.name &&
@@ -144,21 +216,15 @@ async function loadCatalog() {
     const results = await Promise.all(
       categories.map(async camera => {
         try {
-          const response = await fetch("./" + camera.folder, {
+          const result = await fetch("./" + camera.folder, {
             cache: "no-cache"
           });
 
-          if (!response.ok) {
-            console.warn("No se pudo cargar:", camera.folder);
-            return [];
-          }
+          if (!result.ok) return [];
 
-          const products = await response.json();
+          const products = await result.json();
 
-          if (!Array.isArray(products)) {
-            console.warn("Catálogo inválido:", camera.folder);
-            return [];
-          }
+          if (!Array.isArray(products)) return [];
 
           return products.map(product => ({
             ...product,
@@ -171,17 +237,14 @@ async function loadCatalog() {
           }));
 
         } catch (error) {
-          console.warn("Error en " + camera.folder, error);
+          console.warn("Error cargando", camera.folder, error);
           return [];
         }
       })
     );
 
     const jsonProducts = results.flat();
-
-    const localProducts = Array.isArray(state.products)
-      ? state.products
-      : [];
+    const localProducts = state.products;
 
     const localById = new Map(
       localProducts.map(product => [
@@ -194,79 +257,45 @@ async function loadCatalog() {
       jsonProducts.map(product => String(product.id))
     );
 
-    /*
-      Los productos del JSON mantienen su cámara.
-      Los datos locales conservan modificaciones anteriores.
-    */
-
     const mergedProducts = jsonProducts.map(product => {
       const local = localById.get(String(product.id));
 
-      return local
-        ? {
-            ...product,
-            ...local,
-            cameraId: product.cameraId,
-            cameraName: product.cameraName,
-            category: product.cameraId,
-            photo: local.photo || local.image || product.photo
-          }
-        : product;
+      if (!local) return product;
+
+      return {
+        ...product,
+        ...local,
+        cameraId: product.cameraId,
+        cameraName: product.cameraName,
+        category: product.cameraId,
+        photo: local.photo || local.image || product.photo
+      };
     });
 
-    /*
-      Los productos locales que no estén en los JSON
-      también se conservan.
-    */
-
-    const localOnlyProducts = localProducts.filter(
-      product => !jsonIds.has(String(product.id))
+    const localOnly = localProducts.filter(product =>
+      !jsonIds.has(String(product.id))
     );
 
     state.products = [
       ...mergedProducts,
-      ...localOnlyProducts
+      ...localOnly
     ];
-
-    /*
-      Cargar cámaras activas desde categories.json.
-      Se conservan las cámaras locales adicionales.
-    */
 
     const cameraNames = categories.map(camera => camera.name);
 
     state.cameras = [
       ...cameraNames,
-      ...state.cameras.filter(name => !cameraNames.includes(name))
+      ...state.cameras.filter(name =>
+        !cameraNames.includes(name)
+      )
     ];
 
     if (!state.cameras.includes(state.activeCamera)) {
-      state.activeCamera =
-        cameraNames[0] || state.cameras[0] || "";
+      state.activeCamera = cameraNames[0] || state.cameras[0];
     }
 
-    if (!state.current || typeof state.current !== "object") {
-      state.current = {
-        id: uid(),
-        camera: state.activeCamera,
-        items: [],
-        startedAt: new Date().toISOString()
-      };
-    }
-
-    if (!Array.isArray(state.current.items)) {
-      state.current.items = [];
-    }
-
-    if (
-      !state.current.camera ||
-      !state.cameras.includes(state.current.camera)
-    ) {
+    if (!state.current.camera) {
       state.current.camera = state.activeCamera;
-    }
-
-    if (!Array.isArray(state.sessions)) {
-      state.sessions = [];
     }
 
     catalogLoaded = true;
@@ -278,9 +307,9 @@ async function loadCatalog() {
     render();
 
     console.log(
-      "CAMERA FILL: catálogo cargado.",
+      "CAMERA FILL:",
       categories.length,
-      "cámaras;",
+      "categorías;",
       state.products.length,
       "productos."
     );
@@ -292,7 +321,7 @@ async function loadCatalog() {
 }
 
 /* =========================================================
-   FILTROS DE CÁMARAS
+   CATEGORÍAS INFERIORES
 ========================================================= */
 
 function renderCategoryFilters() {
@@ -300,23 +329,23 @@ function renderCategoryFilters() {
   if (!filters) return;
 
   const buttons = [
-    `
-      <button
-        class="filter ${activeCategory === "Todos" ? "active" : ""}"
-        data-category="Todos">
-        Todos
-      </button>
-    `,
-    ...categories.map(camera => `
-      <button
-        class="filter ${activeCategory === camera.id ? "active" : ""}"
-        data-category="${escapeHtml(camera.id)}">
-        ${escapeHtml(camera.name)}
-      </button>
-    `)
+    {
+      id: "Todos",
+      name: "Todos"
+    },
+    ...categories.map(camera => ({
+      id: camera.id,
+      name: camera.name
+    }))
   ];
 
-  filters.innerHTML = buttons.join("");
+  filters.innerHTML = buttons.map(camera => `
+    <button
+      class="filter ${activeCategory === camera.id ? "active" : ""}"
+      data-category="${escapeHtml(camera.id)}">
+      ${escapeHtml(camera.name)}
+    </button>
+  `).join("");
 }
 
 function renderProductCategoryOptions() {
@@ -338,43 +367,210 @@ function renderProductCategoryOptions() {
   }
 }
 
+function selectCategory(id) {
+  activeCategory = id;
+  renderCategoryFilters();
+  renderProducts();
+}
+
 /* =========================================================
-   RENDER PRINCIPAL
+   INTERFAZ DE RECOLECCIÓN
 ========================================================= */
 
-function render() {
-  if (!$("cameraSelect")) return;
+function createCollectionView() {
+  if ($("collectionView")) return;
 
-  $("cameraSelect").innerHTML = state.cameras.map(camera => `
-    <option value="${escapeHtml(camera)}"
-      ${camera === state.activeCamera ? "selected" : ""}>
-      ${escapeHtml(camera)}
-    </option>
-  `).join("");
+  const main = document.querySelector(".layout");
+  if (!main) return;
 
-  $("productCount").textContent =
-    `${state.products.length} productos`;
+  const section = document.createElement("section");
 
-  const q = $("searchInput").value.trim().toLowerCase();
+  section.id = "collectionView";
+  section.className = "collection-view hidden";
+
+  section.innerHTML = `
+    <div class="collection-header">
+      <button class="secondary-btn" id="backCollectionBtn">
+        ← Volver al catálogo
+      </button>
+
+      <div class="section-heading">
+        <div>
+          <h1>Recolección de productos</h1>
+          <p>Recoge los artículos de esta lista y marca cada uno al terminar.</p>
+        </div>
+
+        <span class="count-pill" id="collectionCount">0 productos</span>
+      </div>
+    </div>
+
+    <div class="collection-summary">
+      <div>
+        <span>Unidades solicitadas</span>
+        <strong id="collectionUnits">0</strong>
+      </div>
+
+      <div>
+        <span>Productos recogidos</span>
+        <strong id="collectionCollected">0</strong>
+      </div>
+
+      <div>
+        <span>Pendientes</span>
+        <strong id="collectionPending">0</strong>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span>Progreso de recolección</span>
+        <b id="collectionProgressText">0 de 0</b>
+      </div>
+
+      <div class="progress">
+        <i id="collectionProgressBar"></i>
+      </div>
+    </div>
+
+    <div id="collectionItems" class="collection-items"></div>
+
+    <div class="collection-actions">
+      <button class="secondary-btn" id="collectionMarkAllBtn">
+        ✓ Marcar todos como recogidos
+      </button>
+
+      <button class="finish-btn" id="completeCollectionBtn">
+        Finalizar recolección
+      </button>
+    </div>
+  `;
+
+  main.parentNode.insertBefore(section, main);
+
+  $("backCollectionBtn").onclick = backToCatalog;
+  $("collectionMarkAllBtn").onclick = markAllCollected;
+  $("completeCollectionBtn").onclick = finishCollection;
+}
+
+function showCollectionView() {
+  createCollectionView();
+
+  collectionMode = true;
+
+  document.querySelector(".layout")?.classList.add("hidden");
+  $("collectionView")?.classList.remove("hidden");
+
+  renderCollection();
+}
+
+function backToCatalog() {
+  if (state.current.status === "collection") {
+    if (!confirm(
+      "¿Volver a la lista de selección? Se conservará el progreso de recolección."
+    )) return;
+  }
+
+  collectionMode = false;
+
+  $("collectionView")?.classList.add("hidden");
+  document.querySelector(".layout")?.classList.remove("hidden");
+
+  render();
+}
+
+function renderCollection() {
+  const container = $("collectionItems");
+  if (!container) return;
+
+  const items = selectedItems();
+
+  container.innerHTML = items.map(item => {
+    const product = productFor(item.productId);
+    if (!product) return "";
+
+    return `
+      <article class="collection-card ${item.collected ? "done" : ""}">
+
+        <img
+          src="${escapeHtml(photoOf(product))}"
+          alt="${escapeHtml(product.name)}"
+          onerror="this.onerror=null;this.src='${defaultPhoto()}'">
+
+        <div class="collection-info">
+          <h3>${escapeHtml(product.name)}</h3>
+
+          <p>
+            ${escapeHtml(product.presentation || product.cameraName || "")}
+          </p>
+
+          <span>
+            Cantidad solicitada: <b>${item.qty}</b>
+          </span>
+
+          <strong class="collection-status">
+            ${item.collected ? "✓ Recogido" : "Pendiente"}
+          </strong>
+        </div>
+
+        <button
+          class="collection-toggle ${item.collected ? "done" : ""}"
+          data-collection-id="${escapeHtml(item.productId)}">
+          ${item.collected ? "✓" : "Marcar recogido"}
+        </button>
+
+      </article>
+    `;
+  }).join("");
+
+  $("collectionCount").textContent = `${selectedCount()} productos`;
+  $("collectionUnits").textContent = itemTotal();
+  $("collectionCollected").textContent = collectedCount();
+  $("collectionPending").textContent = pendingCount();
+
+  $("collectionProgressText").textContent =
+    `${collectedCount()} de ${selectedCount()}`;
+
+  $("collectionProgressBar").style.width =
+    (selectedCount()
+      ? collectedCount() / selectedCount() * 100
+      : 0) + "%";
+
+  $("collectionMarkAllBtn").textContent =
+    pendingCount() > 0
+      ? "✓ Marcar todos como recogidos"
+      : "↻ Marcar todos como pendientes";
+
+  $("completeCollectionBtn").disabled = selectedCount() === 0;
+}
+
+/* =========================================================
+   RENDER CATÁLOGO
+========================================================= */
+
+function renderProducts() {
+  const grid = $("productGrid");
+  if (!grid) return;
+
+  const query = $("searchInput")?.value.trim().toLowerCase() || "";
 
   const products = state.products.filter(product => {
-    const productCategory = product.cameraId || product.category;
+    const category = product.cameraId || product.category;
 
     const categoryMatch =
       activeCategory === "Todos" ||
-      productCategory === activeCategory;
+      category === activeCategory;
 
     const searchMatch =
-      !q ||
-      String(product.name || "").toLowerCase().includes(q) ||
-      String(product.barcode || "").toLowerCase().includes(q);
+      !query ||
+      String(product.name || "").toLowerCase().includes(query) ||
+      String(product.barcode || "").toLowerCase().includes(query);
 
     return categoryMatch && searchMatch;
   });
 
-  $("productGrid").innerHTML = products.map(product => {
-    const it = itemFor(product.id);
-    const qty = it?.qty || 0;
+  grid.innerHTML = products.map(product => {
+    const item = itemFor(product.id);
+    const qty = item?.qty || 0;
 
     return `
       <article class="product-card">
@@ -395,12 +591,7 @@ function render() {
           </p>
 
           <span class="tag">
-            ${escapeHtml(
-              product.presentation ||
-              product.cameraName ||
-              product.category ||
-              ""
-            )}
+            ${escapeHtml(product.presentation || product.cameraName || "")}
           </span>
         </div>
 
@@ -408,8 +599,7 @@ function render() {
 
           <button
             class="qty-btn"
-            data-minus="${escapeHtml(product.id)}"
-            aria-label="Restar">
+            data-minus="${escapeHtml(product.id)}">
             −
           </button>
 
@@ -419,28 +609,22 @@ function render() {
             type="number"
             min="0"
             max="99999"
-            value="${qty}"
-            aria-label="Cantidad">
+            value="${qty}">
 
           <button
             class="qty-btn plus"
-            data-plus="${escapeHtml(product.id)}"
-            aria-label="Sumar">
+            data-plus="${escapeHtml(product.id)}">
             +
           </button>
 
         </div>
 
         <div class="product-tools">
-          <button
-            class="tiny-tool"
-            data-edit="${escapeHtml(product.id)}">
+          <button class="tiny-tool" data-edit="${escapeHtml(product.id)}">
             Editar
           </button>
 
-          <button
-            class="tiny-tool"
-            data-delete="${escapeHtml(product.id)}">
+          <button class="tiny-tool" data-delete="${escapeHtml(product.id)}">
             ×
           </button>
         </div>
@@ -449,120 +633,120 @@ function render() {
     `;
   }).join("");
 
-  $("emptyCatalog").classList.toggle(
-    "hidden",
-    products.length !== 0
-  );
+  $("productCount").textContent = `${state.products.length} productos`;
 
-  $("productGrid").classList.toggle(
-    "hidden",
-    products.length === 0
-  );
+  $("emptyCatalog").classList.toggle("hidden", products.length > 0);
+  grid.classList.toggle("hidden", products.length === 0);
+}
 
-  $("restockList").innerHTML = state.current.items
-    .filter(item => item.qty > 0)
-    .map(item => {
-      const product = productFor(item.productId);
-      if (!product) return "";
+function renderRestockList() {
+  const container = $("restockList");
+  if (!container) return;
 
-      return `
-        <div class="restock-row ${item.collected ? "done" : ""}">
+  container.innerHTML = selectedItems().map(item => {
+    const product = productFor(item.productId);
+    if (!product) return "";
 
-          <img
-            src="${escapeHtml(photoOf(product))}"
-            alt=""
-            onerror="this.onerror=null;this.src='${defaultPhoto()}'">
+    return `
+      <div class="restock-row">
 
-          <div>
-            <div class="restock-name">
-              ${escapeHtml(product.name)}
-            </div>
+        <img
+          src="${escapeHtml(photoOf(product))}"
+          alt=""
+          onerror="this.onerror=null;this.src='${defaultPhoto()}'">
 
-            <div class="restock-meta">
-              ${escapeHtml(
-                product.presentation ||
-                product.cameraName ||
-                product.category ||
-                ""
-              )}
-            </div>
+        <div>
+          <div class="restock-name">
+            ${escapeHtml(product.name)}
           </div>
 
-          <div class="restock-qty">
-            ${item.qty} u.
+          <div class="restock-meta">
+            ${escapeHtml(product.presentation || product.cameraName || "")}
           </div>
-
-          <button
-            class="collected-toggle ${item.collected ? "done" : ""}"
-            data-collected="${escapeHtml(product.id)}"
-            title="${item.collected ? "Marcar pendiente" : "Marcar recogido"}">
-            ${item.collected ? "✓" : ""}
-          </button>
-
         </div>
-      `;
-    })
-    .join("");
+
+        <div class="restock-qty">
+          ${item.qty} u.
+        </div>
+
+        <button
+          class="remove-item"
+          data-remove="${escapeHtml(item.productId)}"
+          title="Quitar de la lista">
+          ×
+        </button>
+
+      </div>
+    `;
+  }).join("");
 
   const empty = selectedCount() === 0;
 
   $("emptyList").classList.toggle("hidden", !empty);
-  $("restockList").classList.toggle("hidden", empty);
+  container.classList.toggle("hidden", empty);
 
-  $("selectedCount").textContent =
-    `${selectedCount()} productos`;
-
+  $("selectedCount").textContent = `${selectedCount()} productos`;
   $("totalUnits").textContent = itemTotal();
 
   $("progressText").textContent =
-    `${collectedCount()} de ${selectedCount()}`;
+    `${selectedCount()} productos seleccionados`;
 
   $("progressBar").style.width =
-    (selectedCount()
-      ? collectedCount() / selectedCount() * 100
-      : 0) + "%";
+    selectedCount() ? "100%" : "0%";
 
   $("sessionLabel").textContent =
-    state.current.camera + " · Llenado actual";
+    "Selección de productos";
+}
 
-  $("markBtn").textContent =
-    state.current.items.some(
-      x => x.qty > 0 && !x.collected
-    )
-      ? "✓ Marcar pendientes"
-      : "✓ Todo recogido";
+function render() {
+  renderProducts();
+  renderRestockList();
 
-  $("syncStatus").textContent = config.url
-    ? "● Sincronización configurada"
-    : "● Modo local";
+  const status = $("syncStatus");
 
-  $("syncStatus").classList.toggle("online", !!config.url);
+  if (status) {
+    status.textContent = config.url
+      ? "● Sincronización configurada"
+      : "● Modo local";
+
+    status.classList.toggle("online", !!config.url);
+  }
+
+  if (state.current.status === "collection") {
+    showCollectionView();
+  }
 }
 
 /* =========================================================
-   MODIFICACIONES Y CANTIDADES
+   CANTIDADES Y CAMBIOS
 ========================================================= */
 
 function mutate() {
   saveLocal();
   render();
-  scheduleCloudSave();
+
+  if (config.url) scheduleCloudSave();
 }
 
 function setQty(id, value) {
+  if (state.current.status === "collection") {
+    toast("La selección ya está cerrada");
+    return;
+  }
+
   const qty = Math.max(
     0,
     Math.min(99999, Math.floor(Number(value) || 0))
   );
 
-  const it = itemFor(id);
+  const item = itemFor(id);
 
   if (qty === 0) {
-    state.current.items = state.current.items.filter(
-      x => x.productId !== id
+    state.current.items = state.current.items.filter(x =>
+      String(x.productId) !== String(id)
     );
-  } else if (it) {
-    it.qty = qty;
+  } else if (item) {
+    item.qty = qty;
   } else {
     state.current.items.push({
       productId: id,
@@ -575,8 +759,8 @@ function setQty(id, value) {
 }
 
 function changeQty(id, delta) {
-  const it = itemFor(id);
-  setQty(id, (it?.qty || 0) + delta);
+  const item = itemFor(id);
+  setQty(id, (item?.qty || 0) + delta);
 }
 
 /* =========================================================
@@ -584,40 +768,40 @@ function changeQty(id, delta) {
 ========================================================= */
 
 function openDialog(id) {
-  $(id).showModal();
+  $(id)?.showModal();
 }
 
 function closeDialog(id) {
-  $(id).close();
+  $(id)?.close();
 }
 
-function openProduct(p = null) {
+function openProduct(product = null) {
+  if (state.current.status === "collection") {
+    toast("Finaliza la recolección antes de editar");
+    return;
+  }
+
   $("productForm").reset();
 
-  $("productId").value = p?.id || "";
-  pendingPhoto = p?.photo || p?.image || "";
+  $("productId").value = product?.id || "";
+  pendingPhoto = product?.photo || product?.image || "";
 
   $("productDialogTitle").textContent =
-    p ? "Editar producto" : "Agregar producto";
+    product ? "Editar producto" : "Agregar producto";
 
   $("photoPreview").src = pendingPhoto || defaultPhoto();
 
-  $("productName").value = p?.name || "";
-  $("productBarcode").value = p?.barcode || "";
+  $("productName").value = product?.name || "";
+  $("productBarcode").value = product?.barcode || "";
 
-  const selectedCamera =
-    p?.cameraId ||
-    p?.category ||
-    categories.find(camera =>
-      camera.name === state.activeCamera
-    )?.id ||
+  $("productCategory").value =
+    product?.cameraId ||
+    product?.category ||
     categories[0]?.id ||
     "";
 
-  $("productCategory").value = selectedCamera;
-
   $("productPresentation").value =
-    p?.presentation || "";
+    product?.presentation || "";
 
   openDialog("productDialog");
 }
@@ -627,23 +811,25 @@ function compressImage(file) {
     const reader = new FileReader();
 
     reader.onload = () => {
-      const img = new Image();
+      const image = new Image();
 
-      img.onload = () => {
+      image.onload = () => {
         const max = 480;
 
         const scale = Math.min(
           1,
-          max / Math.max(img.width, img.height)
+          max / Math.max(image.width, image.height)
         );
 
         const canvas = document.createElement("canvas");
 
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
 
-        canvas.getContext("2d").drawImage(
-          img,
+        const context = canvas.getContext("2d");
+
+        context.drawImage(
+          image,
           0,
           0,
           canvas.width,
@@ -653,8 +839,8 @@ function compressImage(file) {
         resolve(canvas.toDataURL("image/jpeg", 0.68));
       };
 
-      img.onerror = reject;
-      img.src = reader.result;
+      image.onerror = reject;
+      image.src = reader.result;
     };
 
     reader.onerror = reject;
@@ -662,15 +848,16 @@ function compressImage(file) {
   });
 }
 
-async function saveProduct(e) {
-  e.preventDefault();
+async function saveProduct(event) {
+  event.preventDefault();
 
   const id = $("productId").value || uid();
   const cameraId = $("productCategory").value;
+
   const camera = categories.find(x => x.id === cameraId);
   const existing = productFor(id);
 
-  const p = {
+  const product = {
     ...existing,
     id,
     name: $("productName").value.trim(),
@@ -682,17 +869,18 @@ async function saveProduct(e) {
     photo: pendingPhoto
   };
 
-  if (!p.name) return;
+  if (!product.name) return;
 
   const index = state.products.findIndex(x => x.id === id);
 
   if (index >= 0) {
-    state.products[index] = p;
+    state.products[index] = product;
   } else {
-    state.products.push(p);
+    state.products.push(product);
   }
 
   closeDialog("productDialog");
+
   mutate();
 
   toast(index >= 0
@@ -701,17 +889,18 @@ async function saveProduct(e) {
 }
 
 function deleteProduct(id) {
-  const p = productFor(id);
+  const product = productFor(id);
 
-  if (
-    !p ||
-    !confirm(`¿Eliminar "${p.name}" del catálogo?`)
-  ) return;
+  if (!product) return;
+
+  if (!confirm(`¿Eliminar "${product.name}" del catálogo?`)) {
+    return;
+  }
 
   state.products = state.products.filter(x => x.id !== id);
 
-  state.current.items = state.current.items.filter(
-    x => x.productId !== id
+  state.current.items = state.current.items.filter(x =>
+    String(x.productId) !== String(id)
   );
 
   mutate();
@@ -722,33 +911,15 @@ function deleteProduct(id) {
    LISTA DE REPOSICIÓN
 ========================================================= */
 
-function markCollected(id) {
-  const it = itemFor(id);
+function removeItem(id) {
+  if (state.current.status !== "selection") return;
 
-  if (it) {
-    it.collected = !it.collected;
-    mutate();
-
-    toast(it.collected
-      ? "Producto marcado como recogido"
-      : "Producto marcado como pendiente");
-  }
-}
-
-function markPending() {
-  const hasPending = state.current.items.some(
-    x => x.qty > 0 && !x.collected
+  state.current.items = state.current.items.filter(x =>
+    String(x.productId) !== String(id)
   );
 
-  state.current.items.forEach(x => {
-    if (x.qty > 0) x.collected = hasPending;
-  });
-
   mutate();
-
-  toast(hasPending
-    ? "Todos marcados como recogidos"
-    : "Todos marcados como pendientes");
+  toast("Producto retirado de la lista");
 }
 
 function clearList() {
@@ -757,9 +928,7 @@ function clearList() {
     return;
   }
 
-  if (!confirm(
-    "¿Limpiar la lista actual? Esta acción no se puede deshacer."
-  )) return;
+  if (!confirm("¿Limpiar toda la lista actual?")) return;
 
   state.current.items = [];
 
@@ -768,39 +937,111 @@ function clearList() {
 }
 
 /* =========================================================
-   FINALIZAR LLENADO
+   FINALIZAR SELECCIÓN
 ========================================================= */
 
 function openFinish() {
   if (!selectedCount()) {
-    toast("Agrega productos antes de finalizar");
+    toast("Selecciona productos antes de continuar");
+    return;
+  }
+
+  if (state.current.status === "collection") {
+    showCollectionView();
     return;
   }
 
   $("finishProducts").textContent = selectedCount();
-  $("finishCollected").textContent = collectedCount();
-
-  $("finishPending").textContent =
-    selectedCount() - collectedCount();
-
+  $("finishCollected").textContent = "0";
+  $("finishPending").textContent = selectedCount();
   $("finishUnits").textContent = itemTotal();
 
-  $("pendingWarning").classList.toggle(
-    "hidden",
-    collectedCount() === selectedCount()
-  );
+  $("pendingWarning").classList.add("hidden");
+
+  $("finishDialogTitle").textContent = "Confirmar selección";
 
   openDialog("finishDialog");
 }
 
 function finishSession() {
+  if (!selectedCount()) return;
+
+  state.current.status = "collection";
+  state.current.selectionFinishedAt = new Date().toISOString();
+
+  state.current.items.forEach(item => {
+    item.collected = false;
+  });
+
+  closeDialog("finishDialog");
+
+  mutate();
+
+  showCollectionView();
+
+  toast("Selección finalizada. Comienza la recolección.");
+}
+
+/* =========================================================
+   RECOLECCIÓN
+========================================================= */
+
+function toggleCollected(id) {
+  const item = itemFor(id);
+  if (!item) return;
+
+  item.collected = !item.collected;
+
+  saveLocal();
+  renderCollection();
+
+  if (config.url) scheduleCloudSave();
+
+  toast(item.collected
+    ? "Producto recogido"
+    : "Producto pendiente");
+}
+
+function markAllCollected() {
+  const mark = pendingCount() > 0;
+
+  selectedItems().forEach(item => {
+    item.collected = mark;
+  });
+
+  saveLocal();
+  renderCollection();
+
+  if (config.url) scheduleCloudSave();
+
+  toast(mark
+    ? "Todos los productos marcados como recogidos"
+    : "Todos los productos marcados como pendientes");
+}
+
+function finishCollection() {
+  if (!selectedCount()) return;
+
+  if (pendingCount() > 0) {
+    if (!confirm(
+      `Todavía hay ${pendingCount()} productos pendientes. ¿Finalizar de todos modos?`
+    )) return;
+  } else {
+    if (!confirm("¿Confirmar que la recolección ha finalizado?")) {
+      return;
+    }
+  }
+
   const session = {
     ...state.current,
     finishedAt: new Date().toISOString(),
     total: itemTotal(),
     productCount: selectedCount(),
     collectedCount: collectedCount(),
-    items: state.current.items.map(x => ({ ...x }))
+    items: state.current.items.map(item => ({
+      ...item,
+      productName: productFor(item.productId)?.name || "Producto eliminado"
+    }))
   };
 
   state.sessions.unshift(session);
@@ -809,13 +1050,18 @@ function finishSession() {
     id: uid(),
     camera: state.activeCamera,
     items: [],
-    startedAt: new Date().toISOString()
+    startedAt: new Date().toISOString(),
+    status: "selection"
   };
 
-  closeDialog("finishDialog");
+  collectionMode = false;
+
+  $("collectionView")?.classList.add("hidden");
+  document.querySelector(".layout")?.classList.remove("hidden");
 
   mutate();
-  toast("Llenado finalizado y guardado en historial");
+
+  toast("Recolección finalizada y guardada en historial");
 }
 
 /* =========================================================
@@ -823,28 +1069,34 @@ function finishSession() {
 ========================================================= */
 
 function renderHistory() {
+  const container = $("historyList");
+  if (!container) return;
+
   if (!state.sessions.length) {
-    $("historyList").innerHTML = `
+    container.innerHTML = `
       <div class="empty-list">
-        <strong>Aún no hay llenados finalizados.</strong>
+        <strong>Aún no hay registros.</strong>
       </div>
     `;
     return;
   }
 
-  $("historyList").innerHTML = state.sessions.map(s => `
+  container.innerHTML = state.sessions.map(session => `
     <div class="history-card">
-      <strong>${escapeHtml(s.camera)}</strong>
+
+      <strong>${escapeHtml(session.camera || "Sin cámara")}</strong>
 
       <p>
-        ${new Date(s.finishedAt).toLocaleString("es-GT")}
-        · ${s.total} unidades
+        ${new Date(session.finishedAt).toLocaleString("es-GT")}
+        · ${Number(session.total || 0)} unidades
       </p>
 
       <small>
-        ${s.collectedCount}/${s.productCount}
-        productos recogidos · ${s.items.length} líneas
+        ${Number(session.collectedCount || 0)}/${Number(session.productCount || 0)}
+        productos recogidos
+        · ${session.items?.length || 0} líneas
       </small>
+
     </div>
   `).join("");
 }
@@ -854,32 +1106,26 @@ function renderHistory() {
 ========================================================= */
 
 function renderCameras() {
-  $("cameraManageList").innerHTML = state.cameras.map(c => `
+  const container = $("cameraManageList");
+  if (!container) return;
+
+  container.innerHTML = state.cameras.map(camera => `
     <div class="camera-manage-row">
 
       <span>
-        ▣ ${escapeHtml(c)}
-        ${c === state.activeCamera ? "(activa)" : ""}
+        ▣ ${escapeHtml(camera)}
       </span>
 
       ${state.cameras.length > 1
-        ? `<button class="tiny-tool" data-camera-delete="${escapeHtml(c)}">Eliminar</button>`
+        ? `<button class="tiny-tool" data-camera-delete="${escapeHtml(camera)}">Eliminar</button>`
         : ""}
 
     </div>
   `).join("");
 }
 
-function switchCamera(name) {
-  state.activeCamera = name;
-  state.current.camera = name;
-
-  mutate();
-  toast("Cámara seleccionada: " + name);
-}
-
 /* =========================================================
-   SINCRONIZACIÓN SUPABASE
+   SUPABASE: CONSERVADO PARA COMPATIBILIDAD
 ========================================================= */
 
 function connectCloud() {
@@ -897,7 +1143,7 @@ function connectCloud() {
 
   closeDialog("settingsDialog");
 
-  toast("Conexión guardada. Probando sincronización…");
+  toast("Probando conexión…");
   cloudLoad(true);
 }
 
@@ -907,16 +1153,16 @@ function disconnectCloud() {
   localStorage.removeItem(CONFIG_KEY);
 
   closeDialog("settingsDialog");
-  render();
 
+  render();
   toast("Modo local activado");
 }
 
 async function cloudRequest(method = "GET", body = null) {
-  const url =
-    config.url + "/rest/v1/camera_fill_state?id=eq.shared";
+  const url = config.url +
+    "/rest/v1/camera_fill_state?id=eq.shared";
 
-  const res = await fetch(url, {
+  const response = await fetch(url, {
     method,
     headers: {
       "apikey": config.key,
@@ -929,11 +1175,11 @@ async function cloudRequest(method = "GET", body = null) {
     body: body ? JSON.stringify(body) : undefined
   });
 
-  if (!res.ok) {
-    throw new Error((await res.text()).slice(0, 220));
+  if (!response.ok) {
+    throw new Error((await response.text()).slice(0, 220));
   }
 
-  return method === "GET" ? res.json() : null;
+  return method === "GET" ? response.json() : null;
 }
 
 async function cloudLoad(showToast = false) {
@@ -957,15 +1203,14 @@ async function cloudLoad(showToast = false) {
 
       if (remoteTime > localTime) {
         state = remote;
+        ensureState();
 
         saveLocal();
         renderCategoryFilters();
         renderProductCategoryOptions();
         render();
 
-        if (showToast) {
-          toast("Datos compartidos cargados");
-        }
+        if (showToast) toast("Datos compartidos cargados");
 
       } else if (showToast) {
         await cloudSave();
@@ -980,14 +1225,18 @@ async function cloudLoad(showToast = false) {
       }
     }
 
-  } catch (err) {
-    $("syncStatus").textContent = "● Error de conexión";
-    $("syncStatus").classList.remove("online");
+  } catch (error) {
+    console.error(error);
+
+    if ($("syncStatus")) {
+      $("syncStatus").textContent = "● Error de conexión";
+      $("syncStatus").classList.remove("online");
+    }
 
     if (showToast) {
       alert(
-        "No se pudo conectar con Supabase. Revisa la URL, la clave y el SQL del README.\n\n" +
-        err.message
+        "No se pudo conectar con Supabase.\n\n" +
+        error.message
       );
     }
   }
@@ -1026,9 +1275,13 @@ async function cloudSave() {
       String(Date.now())
     );
 
-  } catch (e) {
-    $("syncStatus").textContent = "● Sin conexión";
-    $("syncStatus").classList.remove("online");
+  } catch (error) {
+    console.error(error);
+
+    if ($("syncStatus")) {
+      $("syncStatus").textContent = "● Sin conexión";
+      $("syncStatus").classList.remove("online");
+    }
 
   } finally {
     supabaseBusy = false;
@@ -1055,78 +1308,69 @@ function bind() {
 
   $("productForm").onsubmit = saveProduct;
 
-  $("productPhoto").onchange = async e => {
-    const f = e.target.files?.[0];
-    if (!f) return;
+  $("productPhoto").onchange = async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
 
     try {
-      pendingPhoto = await compressImage(f);
+      pendingPhoto = await compressImage(file);
       $("photoPreview").src = pendingPhoto;
     } catch {
       toast("No se pudo leer la fotografía");
     }
   };
 
-  $("searchInput").oninput = render;
+  $("searchInput").oninput = renderProducts;
 
-  $("filters").onclick = e => {
-    const b = e.target.closest("[data-category]");
-    if (!b) return;
+  $("filters").onclick = event => {
+    const button = event.target.closest("[data-category]");
+    if (!button) return;
 
-    activeCategory = b.dataset.category;
-
-    document.querySelectorAll(".filter").forEach(x => {
-      x.classList.toggle("active", x === b);
-    });
-
-    render();
+    selectCategory(button.dataset.category);
   };
 
-  $("productGrid").onclick = e => {
-    const b = e.target.closest("button");
-    if (!b) return;
+  $("productGrid").onclick = event => {
+    const button = event.target.closest("button");
+    if (!button) return;
 
     const id =
-      b.dataset.plus ||
-      b.dataset.minus ||
-      b.dataset.edit ||
-      b.dataset.delete;
+      button.dataset.plus ||
+      button.dataset.minus ||
+      button.dataset.edit ||
+      button.dataset.delete;
 
-    if (b.dataset.plus) {
+    if (button.dataset.plus) {
       changeQty(id, 1);
-    } else if (b.dataset.minus) {
+    } else if (button.dataset.minus) {
       changeQty(id, -1);
-    } else if (b.dataset.edit) {
+    } else if (button.dataset.edit) {
       openProduct(productFor(id));
-    } else if (b.dataset.delete) {
+    } else if (button.dataset.delete) {
       deleteProduct(id);
     }
   };
 
-  $("productGrid").onchange = e => {
-    if (e.target.dataset.qty) {
-      setQty(e.target.dataset.qty, e.target.value);
+  $("productGrid").onchange = event => {
+    if (event.target.dataset.qty) {
+      setQty(event.target.dataset.qty, event.target.value);
     }
   };
 
-  $("productGrid").onkeydown = e => {
-    if (e.key === "Enter" && e.target.dataset.qty) {
-      e.target.blur();
-    }
-  };
-
-  $("restockList").onclick = e => {
-    const b = e.target.closest("[data-collected]");
-    if (b) markCollected(b.dataset.collected);
+  $("restockList").onclick = event => {
+    const button = event.target.closest("[data-remove]");
+    if (button) removeItem(button.dataset.remove);
   };
 
   $("clearBtn").onclick = clearList;
-  $("markBtn").onclick = markPending;
+  $("markBtn").onclick = openFinish;
   $("finishBtn").onclick = openFinish;
   $("confirmFinish").onclick = finishSession;
 
-  $("cameraSelect").onchange = e => {
-    switchCamera(e.target.value);
+  $("collectionView").onclick = event => {
+    const button = event.target.closest("[data-collection-id]");
+    if (button) {
+      toggleCollected(button.dataset.collectionId);
+    }
   };
 
   $("settingsBtn").onclick = () => {
@@ -1148,67 +1392,57 @@ function bind() {
   $("connectBtn").onclick = connectCloud;
   $("disconnectBtn").onclick = disconnectCloud;
 
-  document.querySelectorAll("[data-close]").forEach(b => {
-    b.onclick = () => closeDialog(b.dataset.close);
+  document.querySelectorAll("[data-close]").forEach(button => {
+    button.onclick = () => closeDialog(button.dataset.close);
   });
 
-  $("cameraSelect").ondblclick = () => {
-    renderCameras();
-    openDialog("cameraDialog");
-  };
+  $("cameraForm").onsubmit = event => {
+    event.preventDefault();
 
-  $("cameraForm").onsubmit = e => {
-    e.preventDefault();
+    const name = $("newCameraName").value.trim();
 
-    const n = $("newCameraName").value.trim();
+    if (!name) return;
 
-    if (n && !state.cameras.includes(n)) {
-      state.cameras.push(n);
-      $("newCameraName").value = "";
-
-      mutate();
-      renderCameras();
-      render();
+    if (state.cameras.includes(name)) {
+      toast("Esa cámara ya existe");
+      return;
     }
+
+    state.cameras.push(name);
+
+    $("newCameraName").value = "";
+
+    mutate();
+    renderCameras();
+
+    toast("Cámara agregada");
   };
 
-  $("cameraManageList").onclick = e => {
-    const b = e.target.closest("[data-camera-delete]");
-    if (!b) return;
+  $("cameraManageList").onclick = event => {
+    const button = event.target.closest("[data-camera-delete]");
+    if (!button) return;
 
-    const n = b.dataset.cameraDelete;
+    const name = button.dataset.cameraDelete;
 
     if (state.cameras.length < 2) return;
 
-    if (!confirm("¿Eliminar la cámara " + n + "?")) return;
+    if (!confirm(`¿Eliminar la cámara "${name}"?`)) return;
 
-    state.cameras = state.cameras.filter(x => x !== n);
+    state.cameras = state.cameras.filter(x => x !== name);
 
-    if (state.activeCamera === n) {
+    if (state.activeCamera === name) {
       state.activeCamera = state.cameras[0];
-      state.current.camera = state.activeCamera;
     }
 
     mutate();
     renderCameras();
-    render();
   };
 
-  $("footer")?.addEventListener("dblclick", () => {
-    renderHistory();
-    openDialog("historyDialog");
-  });
-
-  document.querySelector(".footer")?.addEventListener("click", e => {
-    if (e.target.closest(".sync-status")) {
-      renderHistory();
-      openDialog("historyDialog");
-    }
-  });
-
-  document.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-      document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      document.querySelectorAll("dialog[open]").forEach(dialog => {
+        dialog.close();
+      });
     }
   });
 }
@@ -1219,14 +1453,23 @@ function bind() {
 
 async function init() {
   bind();
+
+  createCollectionView();
+
   render();
 
   await loadCatalog();
 
+  renderCategoryFilters();
+  renderProductCategoryOptions();
+  render();
+
   if (config.url) {
     cloudLoad();
 
-    setInterval(() => cloudLoad(false), 12000);
+    setInterval(() => {
+      cloudLoad(false);
+    }, 12000);
   }
 
   if (
@@ -1235,7 +1478,7 @@ async function init() {
   ) {
     navigator.serviceWorker
       .register("./service-worker.js")
-      .catch(() => {});
+      .catch(error => console.warn(error));
   }
 }
 
