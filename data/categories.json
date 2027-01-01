@@ -2,8 +2,8 @@
   {
     "id": "fogel01",
     "name": "Té / Rehidratante",
-    "folder": "catalog/fogel1/products.json",
-    "image": "assets/products/fogel1/portada.jpg",
+    "folder": "catalog/fogel01/products.json",
+    "image": "assets/products/fogel01/portada.jpg",
     "active": true
   },
   {
