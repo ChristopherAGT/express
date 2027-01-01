@@ -1,56 +1,98 @@
-
 const $ = (id) => document.getElementById(id);
 
 const STORAGE_KEY = "cameraFill.v1";
 const CONFIG_KEY = "cameraFill.supabase";
+const LAST_WRITE_KEY = "cameraFill.lastLocalWrite";
 
 let categories = [];
 let catalogLoaded = false;
 let activeCategory = "Todos";
 let pendingPhoto = "";
 let supabaseBusy = false;
-let saveTimer = null;
-let collectionMode = false;
-
-const uid = () => crypto.randomUUID
-  ? crypto.randomUUID()
-  : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+let saveTimer;
+let cloudInterval;
 
 const defaultState = () => ({
   cameras: ["Cámara Principal"],
   activeCamera: "Cámara Principal",
   products: [],
   sessions: [],
+  collection: null,
   current: {
     id: uid(),
-    camera: "Cámara Principal",
+    camera: "Selección general",
     items: [],
-    startedAt: new Date().toISOString(),
-    status: "selection"
+    startedAt: new Date().toISOString()
   }
 });
+
+let state = loadState();
+let config = loadConfig();
+
+/* =========================================================
+   UTILIDADES
+========================================================= */
+
+function uid() {
+  return crypto.randomUUID
+    ? crypto.randomUUID()
+    : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+}
+
+function normalizeState(data) {
+  const base = defaultState();
+
+  if (!data || typeof data !== "object") return base;
+
+  data.cameras = Array.isArray(data.cameras)
+    ? data.cameras
+    : base.cameras;
+
+  data.products = Array.isArray(data.products)
+    ? data.products
+    : [];
+
+  data.sessions = Array.isArray(data.sessions)
+    ? data.sessions
+    : [];
+
+  data.current = data.current && typeof data.current === "object"
+    ? data.current
+    : base.current;
+
+  data.current.items = Array.isArray(data.current.items)
+    ? data.current.items
+    : [];
+
+  data.current.id ||= uid();
+  data.current.camera ||= "Selección general";
+  data.current.startedAt ||= new Date().toISOString();
+
+  data.collection =
+    data.collection && typeof data.collection === "object"
+      ? data.collection
+      : null;
+
+  if (data.collection) {
+    data.collection.items = Array.isArray(data.collection.items)
+      ? data.collection.items
+      : [];
+
+    data.collection.items.forEach(item => {
+      item.collected = Boolean(item.collected);
+      item.qty = Math.max(0, Number(item.qty) || 0);
+    });
+  }
+
+  data.activeCamera ||= data.cameras[0] || "Cámara Principal";
+
+  return data;
+}
 
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved || typeof saved !== "object") return defaultState();
-
-    const base = defaultState();
-
-    return {
-      ...base,
-      ...saved,
-      cameras: Array.isArray(saved.cameras) ? saved.cameras : base.cameras,
-      products: Array.isArray(saved.products) ? saved.products : [],
-      sessions: Array.isArray(saved.sessions) ? saved.sessions : [],
-      current: {
-        ...base.current,
-        ...(saved.current || {}),
-        items: Array.isArray(saved.current?.items)
-          ? saved.current.items
-          : []
-      }
-    };
+    return normalizeState(saved);
   } catch {
     return defaultState();
   }
@@ -67,11 +109,15 @@ function loadConfig() {
   }
 }
 
-let state = loadState();
-let config = loadConfig();
-
 function saveLocal() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch (error) {
+    console.error("Error guardando datos locales:", error);
+    toast("Almacenamiento local lleno");
+    return false;
+  }
 }
 
 function toast(message) {
@@ -103,87 +149,53 @@ function defaultPhoto() {
 }
 
 function photoOf(product) {
-  return product.photo || product.image || defaultPhoto();
+  return product?.photo || product?.image || defaultPhoto();
 }
 
 function itemFor(id) {
-  return state.current.items.find(item =>
-    String(item.productId) === String(id)
+  return state.current.items.find(
+    item => String(item.productId) === String(id)
   );
 }
 
 function productFor(id) {
-  return state.products.find(product =>
-    String(product.id) === String(id)
+  return state.products.find(
+    product => String(product.id) === String(id)
   );
 }
 
-function selectedItems() {
-  return state.current.items.filter(item => item.qty > 0);
-}
-
-function selectedCount() {
-  return selectedItems().length;
-}
-
-function itemTotal() {
-  return selectedItems().reduce(
-    (total, item) => total + Number(item.qty || 0),
+function itemTotal(items = state.current.items) {
+  return items.reduce(
+    (total, item) => total + Math.max(0, Number(item.qty) || 0),
     0
   );
 }
 
-function collectedCount() {
-  return selectedItems().filter(item => item.collected).length;
+function selectedCount(items = state.current.items) {
+  return items.filter(item => Number(item.qty) > 0).length;
 }
 
-function pendingCount() {
-  return selectedCount() - collectedCount();
+function collectedCount(items = state.current.items) {
+  return items.filter(
+    item => Number(item.qty) > 0 && item.collected
+  ).length;
 }
 
-/* =========================================================
-   COMPATIBILIDAD Y ESTRUCTURA
-========================================================= */
-
-function ensureState() {
-  if (!Array.isArray(state.cameras)) state.cameras = [];
-  if (!Array.isArray(state.products)) state.products = [];
-  if (!Array.isArray(state.sessions)) state.sessions = [];
-
-  if (!state.current || typeof state.current !== "object") {
-    state.current = defaultState().current;
-  }
-
-  if (!Array.isArray(state.current.items)) {
-    state.current.items = [];
-  }
-
-  if (!state.current.id) state.current.id = uid();
-
-  if (!state.current.startedAt) {
-    state.current.startedAt = new Date().toISOString();
-  }
-
-  if (!state.current.status) {
-    state.current.status = "selection";
-  }
-
-  if (!state.activeCamera) {
-    state.activeCamera = state.cameras[0] || "Cámara Principal";
-  }
-
-  if (!state.current.camera) {
-    state.current.camera = state.activeCamera;
-  }
-
-  state.current.items.forEach(item => {
-    if (typeof item.collected !== "boolean") {
-      item.collected = false;
-    }
-  });
+function pendingCount(items = state.current.items) {
+  return selectedCount(items) - collectedCount(items);
 }
 
-ensureState();
+function isCollecting() {
+  return Boolean(state.collection);
+}
+
+function getCamera(id) {
+  return categories.find(camera => camera.id === id);
+}
+
+function getCameraName(id) {
+  return getCamera(id)?.name || id || "";
+}
 
 /* =========================================================
    CATÁLOGO JSON
@@ -196,16 +208,16 @@ async function loadCatalog() {
     });
 
     if (!response.ok) {
-      throw new Error("No se pudo cargar categories.json");
+      throw new Error("No se pudo cargar data/categories.json");
     }
 
-    const data = await response.json();
+    const cameraData = await response.json();
 
-    if (!Array.isArray(data)) {
+    if (!Array.isArray(cameraData)) {
       throw new Error("Formato incorrecto en categories.json");
     }
 
-    categories = data.filter(camera =>
+    categories = cameraData.filter(camera =>
       camera &&
       camera.id &&
       camera.name &&
@@ -220,11 +232,17 @@ async function loadCatalog() {
             cache: "no-cache"
           });
 
-          if (!result.ok) return [];
+          if (!result.ok) {
+            console.warn("No se pudo cargar:", camera.folder);
+            return [];
+          }
 
           const products = await result.json();
 
-          if (!Array.isArray(products)) return [];
+          if (!Array.isArray(products)) {
+            console.warn("Catálogo inválido:", camera.folder);
+            return [];
+          }
 
           return products.map(product => ({
             ...product,
@@ -237,7 +255,7 @@ async function loadCatalog() {
           }));
 
         } catch (error) {
-          console.warn("Error cargando", camera.folder, error);
+          console.warn("Error en " + camera.folder, error);
           return [];
         }
       })
@@ -260,44 +278,42 @@ async function loadCatalog() {
     const mergedProducts = jsonProducts.map(product => {
       const local = localById.get(String(product.id));
 
-      if (!local) return product;
-
-      return {
-        ...product,
-        ...local,
-        cameraId: product.cameraId,
-        cameraName: product.cameraName,
-        category: product.cameraId,
-        photo: local.photo || local.image || product.photo
-      };
+      return local
+        ? {
+            ...product,
+            ...local,
+            cameraId: product.cameraId,
+            cameraName: product.cameraName,
+            category: product.cameraId,
+            photo: local.photo || local.image || product.photo
+          }
+        : product;
     });
 
-    const localOnly = localProducts.filter(product =>
-      !jsonIds.has(String(product.id))
+    const localOnlyProducts = localProducts.filter(
+      product => !jsonIds.has(String(product.id))
     );
 
     state.products = [
       ...mergedProducts,
-      ...localOnly
+      ...localOnlyProducts
     ];
 
     const cameraNames = categories.map(camera => camera.name);
 
     state.cameras = [
       ...cameraNames,
-      ...state.cameras.filter(name =>
-        !cameraNames.includes(name)
+      ...state.cameras.filter(
+        name => !cameraNames.includes(name)
       )
     ];
 
     if (!state.cameras.includes(state.activeCamera)) {
-      state.activeCamera = cameraNames[0] || state.cameras[0];
+      state.activeCamera =
+        cameraNames[0] || state.cameras[0] || "";
     }
 
-    if (!state.current.camera) {
-      state.current.camera = state.activeCamera;
-    }
-
+    state = normalizeState(state);
     catalogLoaded = true;
 
     renderCategoryFilters();
@@ -309,10 +325,14 @@ async function loadCatalog() {
     console.log(
       "CAMERA FILL:",
       categories.length,
-      "categorías;",
+      "cámaras;",
       state.products.length,
       "productos."
     );
+
+    if (state.collection) {
+      openCollection();
+    }
 
   } catch (error) {
     console.error("Error cargando catálogo:", error);
@@ -321,7 +341,7 @@ async function loadCatalog() {
 }
 
 /* =========================================================
-   CATEGORÍAS INFERIORES
+   FILTROS INFERIORES
 ========================================================= */
 
 function renderCategoryFilters() {
@@ -329,229 +349,71 @@ function renderCategoryFilters() {
   if (!filters) return;
 
   const buttons = [
-    {
-      id: "Todos",
-      name: "Todos"
-    },
-    ...categories.map(camera => ({
-      id: camera.id,
-      name: camera.name
-    }))
+    `
+      <button
+        class="filter ${activeCategory === "Todos" ? "active" : ""}"
+        data-category="Todos">
+        Todos
+      </button>
+    `,
+    ...categories.map(camera => `
+      <button
+        class="filter ${activeCategory === camera.id ? "active" : ""}"
+        data-category="${escapeHtml(camera.id)}">
+        ${escapeHtml(camera.name)}
+      </button>
+    `)
   ];
 
-  filters.innerHTML = buttons.map(camera => `
-    <button
-      class="filter ${activeCategory === camera.id ? "active" : ""}"
-      data-category="${escapeHtml(camera.id)}">
-      ${escapeHtml(camera.name)}
-    </button>
-  `).join("");
+  filters.innerHTML = buttons.join("");
 }
 
 function renderProductCategoryOptions() {
   const select = $("productCategory");
   if (!select) return;
 
-  const currentValue = select.value;
+  const previousValue = select.value;
 
-  select.innerHTML = categories.map(camera => `
+  const options = categories.map(camera => `
     <option value="${escapeHtml(camera.id)}">
       ${escapeHtml(camera.name)}
     </option>
-  `).join("");
+  `);
 
-  if (categories.some(camera => camera.id === currentValue)) {
-    select.value = currentValue;
-  } else {
-    select.value = categories[0]?.id || "";
+  const jsonNames = new Set(
+    categories.map(camera => camera.name)
+  );
+
+  state.cameras
+    .filter(name => !jsonNames.has(name))
+    .forEach(name => {
+      options.push(`
+        <option value="${escapeHtml(name)}">
+          ${escapeHtml(name)}
+        </option>
+      `);
+    });
+
+  select.innerHTML = options.join("");
+
+  if (
+    [...select.options].some(option =>
+      option.value === previousValue
+    )
+  ) {
+    select.value = previousValue;
   }
 }
 
-function selectCategory(id) {
-  activeCategory = id;
-  renderCategoryFilters();
-  renderProducts();
-}
-
 /* =========================================================
-   INTERFAZ DE RECOLECCIÓN
+   RENDER PRINCIPAL
 ========================================================= */
 
-function createCollectionView() {
-  if ($("collectionView")) return;
+function render() {
+  const productGrid = $("productGrid");
+  if (!productGrid) return;
 
-  const main = document.querySelector(".layout");
-  if (!main) return;
-
-  const section = document.createElement("section");
-
-  section.id = "collectionView";
-  section.className = "collection-view hidden";
-
-  section.innerHTML = `
-    <div class="collection-header">
-      <button class="secondary-btn" id="backCollectionBtn">
-        ← Volver al catálogo
-      </button>
-
-      <div class="section-heading">
-        <div>
-          <h1>Recolección de productos</h1>
-          <p>Recoge los artículos de esta lista y marca cada uno al terminar.</p>
-        </div>
-
-        <span class="count-pill" id="collectionCount">0 productos</span>
-      </div>
-    </div>
-
-    <div class="collection-summary">
-      <div>
-        <span>Unidades solicitadas</span>
-        <strong id="collectionUnits">0</strong>
-      </div>
-
-      <div>
-        <span>Productos recogidos</span>
-        <strong id="collectionCollected">0</strong>
-      </div>
-
-      <div>
-        <span>Pendientes</span>
-        <strong id="collectionPending">0</strong>
-      </div>
-    </div>
-
-    <div class="progress-wrap">
-      <div class="progress-label">
-        <span>Progreso de recolección</span>
-        <b id="collectionProgressText">0 de 0</b>
-      </div>
-
-      <div class="progress">
-        <i id="collectionProgressBar"></i>
-      </div>
-    </div>
-
-    <div id="collectionItems" class="collection-items"></div>
-
-    <div class="collection-actions">
-      <button class="secondary-btn" id="collectionMarkAllBtn">
-        ✓ Marcar todos como recogidos
-      </button>
-
-      <button class="finish-btn" id="completeCollectionBtn">
-        Finalizar recolección
-      </button>
-    </div>
-  `;
-
-  main.parentNode.insertBefore(section, main);
-
-  $("backCollectionBtn").onclick = backToCatalog;
-  $("collectionMarkAllBtn").onclick = markAllCollected;
-  $("completeCollectionBtn").onclick = finishCollection;
-}
-
-function showCollectionView() {
-  createCollectionView();
-
-  collectionMode = true;
-
-  document.querySelector(".layout")?.classList.add("hidden");
-  $("collectionView")?.classList.remove("hidden");
-
-  renderCollection();
-}
-
-function backToCatalog() {
-  if (state.current.status === "collection") {
-    if (!confirm(
-      "¿Volver a la lista de selección? Se conservará el progreso de recolección."
-    )) return;
-  }
-
-  collectionMode = false;
-
-  $("collectionView")?.classList.add("hidden");
-  document.querySelector(".layout")?.classList.remove("hidden");
-
-  render();
-}
-
-function renderCollection() {
-  const container = $("collectionItems");
-  if (!container) return;
-
-  const items = selectedItems();
-
-  container.innerHTML = items.map(item => {
-    const product = productFor(item.productId);
-    if (!product) return "";
-
-    return `
-      <article class="collection-card ${item.collected ? "done" : ""}">
-
-        <img
-          src="${escapeHtml(photoOf(product))}"
-          alt="${escapeHtml(product.name)}"
-          onerror="this.onerror=null;this.src='${defaultPhoto()}'">
-
-        <div class="collection-info">
-          <h3>${escapeHtml(product.name)}</h3>
-
-          <p>
-            ${escapeHtml(product.presentation || product.cameraName || "")}
-          </p>
-
-          <span>
-            Cantidad solicitada: <b>${item.qty}</b>
-          </span>
-
-          <strong class="collection-status">
-            ${item.collected ? "✓ Recogido" : "Pendiente"}
-          </strong>
-        </div>
-
-        <button
-          class="collection-toggle ${item.collected ? "done" : ""}"
-          data-collection-id="${escapeHtml(item.productId)}">
-          ${item.collected ? "✓" : "Marcar recogido"}
-        </button>
-
-      </article>
-    `;
-  }).join("");
-
-  $("collectionCount").textContent = `${selectedCount()} productos`;
-  $("collectionUnits").textContent = itemTotal();
-  $("collectionCollected").textContent = collectedCount();
-  $("collectionPending").textContent = pendingCount();
-
-  $("collectionProgressText").textContent =
-    `${collectedCount()} de ${selectedCount()}`;
-
-  $("collectionProgressBar").style.width =
-    (selectedCount()
-      ? collectedCount() / selectedCount() * 100
-      : 0) + "%";
-
-  $("collectionMarkAllBtn").textContent =
-    pendingCount() > 0
-      ? "✓ Marcar todos como recogidos"
-      : "↻ Marcar todos como pendientes";
-
-  $("completeCollectionBtn").disabled = selectedCount() === 0;
-}
-
-/* =========================================================
-   RENDER CATÁLOGO
-========================================================= */
-
-function renderProducts() {
-  const grid = $("productGrid");
-  if (!grid) return;
-
-  const query = $("searchInput")?.value.trim().toLowerCase() || "";
+  const search = $("searchInput")?.value.trim().toLowerCase() || "";
 
   const products = state.products.filter(product => {
     const category = product.cameraId || product.category;
@@ -561,16 +423,22 @@ function renderProducts() {
       category === activeCategory;
 
     const searchMatch =
-      !query ||
-      String(product.name || "").toLowerCase().includes(query) ||
-      String(product.barcode || "").toLowerCase().includes(query);
+      !search ||
+      String(product.name || "").toLowerCase().includes(search) ||
+      String(product.barcode || "").toLowerCase().includes(search);
 
     return categoryMatch && searchMatch;
   });
 
-  grid.innerHTML = products.map(product => {
+  if ($("productCount")) {
+    $("productCount").textContent =
+      `${state.products.length} productos`;
+  }
+
+  productGrid.innerHTML = products.map(product => {
     const item = itemFor(product.id);
     const qty = item?.qty || 0;
+    const disabled = isCollecting() ? "disabled" : "";
 
     return `
       <article class="product-card">
@@ -582,6 +450,7 @@ function renderProducts() {
           onerror="this.onerror=null;this.src='${defaultPhoto()}'">
 
         <div class="product-info">
+
           <h3>${escapeHtml(product.name)}</h3>
 
           <p>
@@ -591,15 +460,24 @@ function renderProducts() {
           </p>
 
           <span class="tag">
-            ${escapeHtml(product.presentation || product.cameraName || "")}
+            ${escapeHtml(
+              product.presentation ||
+              product.cameraName ||
+              getCameraName(product.cameraId) ||
+              product.category ||
+              ""
+            )}
           </span>
+
         </div>
 
         <div class="quantity-control">
 
           <button
             class="qty-btn"
-            data-minus="${escapeHtml(product.id)}">
+            data-minus="${escapeHtml(product.id)}"
+            aria-label="Restar"
+            ${disabled}>
             −
           </button>
 
@@ -609,128 +487,179 @@ function renderProducts() {
             type="number"
             min="0"
             max="99999"
-            value="${qty}">
+            value="${qty}"
+            aria-label="Cantidad"
+            ${disabled}>
 
           <button
             class="qty-btn plus"
-            data-plus="${escapeHtml(product.id)}">
+            data-plus="${escapeHtml(product.id)}"
+            aria-label="Sumar"
+            ${disabled}>
             +
           </button>
 
         </div>
 
         <div class="product-tools">
-          <button class="tiny-tool" data-edit="${escapeHtml(product.id)}">
+
+          <button
+            class="tiny-tool"
+            data-edit="${escapeHtml(product.id)}">
             Editar
           </button>
 
-          <button class="tiny-tool" data-delete="${escapeHtml(product.id)}">
+          <button
+            class="tiny-tool"
+            data-delete="${escapeHtml(product.id)}">
             ×
           </button>
+
         </div>
 
       </article>
     `;
   }).join("");
 
-  $("productCount").textContent = `${state.products.length} productos`;
+  $("emptyCatalog")?.classList.toggle(
+    "hidden",
+    products.length !== 0
+  );
 
-  $("emptyCatalog").classList.toggle("hidden", products.length > 0);
-  grid.classList.toggle("hidden", products.length === 0);
+  productGrid.classList.toggle(
+    "hidden",
+    products.length === 0
+  );
+
+  renderRestockList();
+  renderCollectionButton();
+  renderSyncStatus();
 }
 
 function renderRestockList() {
-  const container = $("restockList");
-  if (!container) return;
+  const list = $("restockList");
+  if (!list) return;
 
-  container.innerHTML = selectedItems().map(item => {
-    const product = productFor(item.productId);
-    if (!product) return "";
+  list.innerHTML = state.current.items
+    .filter(item => item.qty > 0)
+    .map(item => {
+      const product = productFor(item.productId);
+      if (!product) return "";
 
-    return `
-      <div class="restock-row">
+      return `
+        <div class="restock-row">
 
-        <img
-          src="${escapeHtml(photoOf(product))}"
-          alt=""
-          onerror="this.onerror=null;this.src='${defaultPhoto()}'">
+          <img
+            src="${escapeHtml(photoOf(product))}"
+            alt=""
+            onerror="this.onerror=null;this.src='${defaultPhoto()}'">
 
-        <div>
-          <div class="restock-name">
-            ${escapeHtml(product.name)}
+          <div>
+            <div class="restock-name">
+              ${escapeHtml(product.name)}
+            </div>
+
+            <div class="restock-meta">
+              ${escapeHtml(
+                product.presentation ||
+                product.cameraName ||
+                product.category ||
+                ""
+              )}
+            </div>
           </div>
 
-          <div class="restock-meta">
-            ${escapeHtml(product.presentation || product.cameraName || "")}
+          <div class="restock-qty">
+            ${Number(item.qty)} u.
           </div>
+
         </div>
-
-        <div class="restock-qty">
-          ${item.qty} u.
-        </div>
-
-        <button
-          class="remove-item"
-          data-remove="${escapeHtml(item.productId)}"
-          title="Quitar de la lista">
-          ×
-        </button>
-
-      </div>
-    `;
-  }).join("");
+      `;
+    })
+    .join("");
 
   const empty = selectedCount() === 0;
 
-  $("emptyList").classList.toggle("hidden", !empty);
-  container.classList.toggle("hidden", empty);
+  $("emptyList")?.classList.toggle("hidden", !empty);
+  list.classList.toggle("hidden", empty);
 
-  $("selectedCount").textContent = `${selectedCount()} productos`;
-  $("totalUnits").textContent = itemTotal();
+  if ($("selectedCount")) {
+    $("selectedCount").textContent =
+      `${selectedCount()} productos`;
+  }
 
-  $("progressText").textContent =
-    `${selectedCount()} productos seleccionados`;
+  if ($("totalUnits")) {
+    $("totalUnits").textContent = itemTotal();
+  }
 
-  $("progressBar").style.width =
-    selectedCount() ? "100%" : "0%";
+  if ($("progressText")) {
+    $("progressText").textContent = isCollecting()
+      ? "Recogida en proceso"
+      : "Pendiente de recogida";
+  }
 
-  $("sessionLabel").textContent =
-    "Selección de productos";
+  if ($("progressBar")) {
+    $("progressBar").style.width =
+      isCollecting()
+        ? (
+            selectedCount(state.collection.items)
+              ? collectedCount(state.collection.items) /
+                selectedCount(state.collection.items) * 100
+              : 0
+          ) + "%"
+        : "0%";
+  }
+
+  if ($("sessionLabel")) {
+    $("sessionLabel").textContent = isCollecting()
+      ? "Recogida en proceso"
+      : "Selección general · Llenado actual";
+  }
+
+  if ($("markBtn")) {
+    $("markBtn").textContent = isCollecting()
+      ? "Continuar recogida"
+      : "Revisar lista";
+  }
+
+  if ($("finishBtn")) {
+    $("finishBtn").textContent = isCollecting()
+      ? "Continuar recogida"
+      : "Finalizar llenado";
+  }
 }
 
-function render() {
-  renderProducts();
-  renderRestockList();
+function renderCollectionButton() {
+  const button = $("finishBtn");
+  if (!button) return;
 
-  const status = $("syncStatus");
+  button.disabled = !isCollecting() && selectedCount() === 0;
+}
 
-  if (status) {
-    status.textContent = config.url
-      ? "● Sincronización configurada"
-      : "● Modo local";
+function renderSyncStatus() {
+  const element = $("syncStatus");
+  if (!element) return;
 
-    status.classList.toggle("online", !!config.url);
-  }
+  element.textContent = config.url
+    ? "● Sincronización configurada"
+    : "● Modo local";
 
-  if (state.current.status === "collection") {
-    showCollectionView();
-  }
+  element.classList.toggle("online", Boolean(config.url));
 }
 
 /* =========================================================
-   CANTIDADES Y CAMBIOS
+   CANTIDADES
 ========================================================= */
 
 function mutate() {
   saveLocal();
   render();
-
-  if (config.url) scheduleCloudSave();
+  scheduleCloudSave();
 }
 
 function setQty(id, value) {
-  if (state.current.status === "collection") {
-    toast("La selección ya está cerrada");
+  if (isCollecting()) {
+    toast("Termina la recogida actual primero");
     return;
   }
 
@@ -742,11 +671,13 @@ function setQty(id, value) {
   const item = itemFor(id);
 
   if (qty === 0) {
-    state.current.items = state.current.items.filter(x =>
-      String(x.productId) !== String(id)
+    state.current.items = state.current.items.filter(
+      entry => String(entry.productId) !== String(id)
     );
+
   } else if (item) {
     item.qty = qty;
+
   } else {
     state.current.items.push({
       productId: id,
@@ -759,6 +690,11 @@ function setQty(id, value) {
 }
 
 function changeQty(id, delta) {
+  if (isCollecting()) {
+    toast("Termina la recogida actual primero");
+    return;
+  }
+
   const item = itemFor(id);
   setQty(id, (item?.qty || 0) + delta);
 }
@@ -768,20 +704,17 @@ function changeQty(id, delta) {
 ========================================================= */
 
 function openDialog(id) {
-  $(id)?.showModal();
+  const dialog = $(id);
+  if (dialog && !dialog.open) dialog.showModal();
 }
 
 function closeDialog(id) {
-  $(id)?.close();
+  const dialog = $(id);
+  if (dialog?.open) dialog.close();
 }
 
 function openProduct(product = null) {
-  if (state.current.status === "collection") {
-    toast("Finaliza la recolección antes de editar");
-    return;
-  }
-
-  $("productForm").reset();
+  $("productForm")?.reset();
 
   $("productId").value = product?.id || "";
   pendingPhoto = product?.photo || product?.image || "";
@@ -794,11 +727,16 @@ function openProduct(product = null) {
   $("productName").value = product?.name || "";
   $("productBarcode").value = product?.barcode || "";
 
-  $("productCategory").value =
+  const selectedCamera =
     product?.cameraId ||
     product?.category ||
     categories[0]?.id ||
+    state.cameras[0] ||
     "";
+
+  renderProductCategoryOptions();
+
+  $("productCategory").value = selectedCamera;
 
   $("productPresentation").value =
     product?.presentation || "";
@@ -828,6 +766,11 @@ function compressImage(file) {
 
         const context = canvas.getContext("2d");
 
+        if (!context) {
+          reject(new Error("No se pudo procesar la imagen"));
+          return;
+        }
+
         context.drawImage(
           image,
           0,
@@ -853,9 +796,12 @@ async function saveProduct(event) {
 
   const id = $("productId").value || uid();
   const cameraId = $("productCategory").value;
-
-  const camera = categories.find(x => x.id === cameraId);
+  const camera = getCamera(cameraId);
   const existing = productFor(id);
+
+  const localCameraName = state.cameras.includes(cameraId)
+    ? cameraId
+    : "";
 
   const product = {
     ...existing,
@@ -863,15 +809,20 @@ async function saveProduct(event) {
     name: $("productName").value.trim(),
     barcode: $("productBarcode").value.trim(),
     category: cameraId,
-    cameraId,
-    cameraName: camera?.name || "",
+    cameraId: camera?.id || cameraId,
+    cameraName: camera?.name || localCameraName,
     presentation: $("productPresentation").value.trim(),
     photo: pendingPhoto
   };
 
-  if (!product.name) return;
+  if (!product.name) {
+    toast("Escribe el nombre del producto");
+    return;
+  }
 
-  const index = state.products.findIndex(x => x.id === id);
+  const index = state.products.findIndex(
+    item => String(item.id) === String(id)
+  );
 
   if (index >= 0) {
     state.products[index] = product;
@@ -891,16 +842,17 @@ async function saveProduct(event) {
 function deleteProduct(id) {
   const product = productFor(id);
 
-  if (!product) return;
+  if (
+    !product ||
+    !confirm(`¿Eliminar "${product.name}" del catálogo?`)
+  ) return;
 
-  if (!confirm(`¿Eliminar "${product.name}" del catálogo?`)) {
-    return;
-  }
+  state.products = state.products.filter(
+    item => String(item.id) !== String(id)
+  );
 
-  state.products = state.products.filter(x => x.id !== id);
-
-  state.current.items = state.current.items.filter(x =>
-    String(x.productId) !== String(id)
+  state.current.items = state.current.items.filter(
+    item => String(item.productId) !== String(id)
   );
 
   mutate();
@@ -908,27 +860,23 @@ function deleteProduct(id) {
 }
 
 /* =========================================================
-   LISTA DE REPOSICIÓN
+   LISTA ACTUAL
 ========================================================= */
 
-function removeItem(id) {
-  if (state.current.status !== "selection") return;
-
-  state.current.items = state.current.items.filter(x =>
-    String(x.productId) !== String(id)
-  );
-
-  mutate();
-  toast("Producto retirado de la lista");
-}
-
 function clearList() {
+  if (isCollecting()) {
+    toast("Termina la recogida actual primero");
+    return;
+  }
+
   if (!selectedCount()) {
     toast("La lista ya está vacía");
     return;
   }
 
-  if (!confirm("¿Limpiar toda la lista actual?")) return;
+  if (!confirm(
+    "¿Limpiar la lista actual? Esta acción no se puede deshacer."
+  )) return;
 
   state.current.items = [];
 
@@ -937,17 +885,17 @@ function clearList() {
 }
 
 /* =========================================================
-   FINALIZAR SELECCIÓN
+   FINALIZAR LLENADO
 ========================================================= */
 
 function openFinish() {
-  if (!selectedCount()) {
-    toast("Selecciona productos antes de continuar");
+  if (isCollecting()) {
+    openCollection();
     return;
   }
 
-  if (state.current.status === "collection") {
-    showCollectionView();
+  if (!selectedCount()) {
+    toast("Agrega productos antes de finalizar");
     return;
   }
 
@@ -956,112 +904,302 @@ function openFinish() {
   $("finishPending").textContent = selectedCount();
   $("finishUnits").textContent = itemTotal();
 
-  $("pendingWarning").classList.add("hidden");
-
-  $("finishDialogTitle").textContent = "Confirmar selección";
+  $("pendingWarning")?.classList.remove("hidden");
 
   openDialog("finishDialog");
 }
 
-function finishSession() {
-  if (!selectedCount()) return;
+/* =========================================================
+   PANTALLA DE RECOGIDA
+========================================================= */
 
-  state.current.status = "collection";
-  state.current.selectionFinishedAt = new Date().toISOString();
+function ensureCollectionDialog() {
+  let dialog = $("collectionDialog");
 
-  state.current.items.forEach(item => {
-    item.collected = false;
+  if (dialog) return dialog;
+
+  dialog = document.createElement("dialog");
+  dialog.id = "collectionDialog";
+  dialog.className = "modal collection-modal";
+
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">CAMERA FILL</span>
+        <h2>Recogida de productos</h2>
+        <p id="collectionSubtitle">
+          Marca cada producto cuando lo hayas recogido.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="icon-btn"
+        data-collection-close
+        aria-label="Cerrar">
+        ×
+      </button>
+    </div>
+
+    <div class="collection-summary">
+
+      <div>
+        <span>Productos</span>
+        <strong id="collectionTotalUnits">0</strong>
+      </div>
+
+      <div>
+        <span>Recogidos</span>
+        <strong id="collectionCollectedCount">0</strong>
+      </div>
+
+      <div>
+        <span>Pendientes</span>
+        <strong id="collectionPendingCount">0</strong>
+      </div>
+
+    </div>
+
+    <div class="collection-progress">
+      <div class="progress-track">
+        <div id="collectionProgressBar"></div>
+      </div>
+
+      <p id="collectionProgressText">0 de 0 productos recogidos</p>
+    </div>
+
+    <div id="collectionList" class="collection-list"></div>
+
+    <div class="collection-actions">
+      <button
+        type="button"
+        class="secondary-btn"
+        data-collection-close>
+        Cerrar por ahora
+      </button>
+
+      <button
+        type="button"
+        class="primary-btn"
+        id="completeCollectionBtn">
+        Completar recogida
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) {
+      dialog.close();
+      return;
+    }
+
+    if (event.target.closest("[data-collection-close]")) {
+      dialog.close();
+    }
   });
+
+  dialog.addEventListener("click", event => {
+    const button = event.target.closest("[data-collection-toggle]");
+
+    if (button) {
+      toggleCollectionItem(button.dataset.collectionToggle);
+    }
+  });
+
+  $("completeCollectionBtn").onclick = completeCollection;
+
+  return dialog;
+}
+
+function startCollection() {
+  if (isCollecting()) {
+    openCollection();
+    return;
+  }
+
+  if (!selectedCount()) {
+    toast("No hay productos para recoger");
+    return;
+  }
+
+  state.collection = {
+    id: uid(),
+    camera: "Selección general",
+    startedAt: new Date().toISOString(),
+    items: state.current.items
+      .filter(item => Number(item.qty) > 0)
+      .map(item => {
+        const product = productFor(item.productId);
+
+        return {
+          productId: item.productId,
+          qty: Number(item.qty),
+          collected: false,
+          product: product ? { ...product } : {
+            id: item.productId,
+            name: "Producto no disponible",
+            photo: defaultPhoto()
+          }
+        };
+      })
+  };
 
   closeDialog("finishDialog");
 
   mutate();
+  openCollection();
 
-  showCollectionView();
-
-  toast("Selección finalizada. Comienza la recolección.");
+  toast("Lista de recogida preparada");
 }
 
-/* =========================================================
-   RECOLECCIÓN
-========================================================= */
+function openCollection() {
+  if (!state.collection) return;
 
-function toggleCollected(id) {
-  const item = itemFor(id);
+  const dialog = ensureCollectionDialog();
+
+  renderCollection();
+
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderCollection() {
+  if (!state.collection) return;
+
+  const items = state.collection.items;
+
+  const total = selectedCount(items);
+  const collected = collectedCount(items);
+  const pending = total - collected;
+
+  $("collectionSubtitle").textContent =
+    "Marca cada producto cuando lo hayas recogido.";
+
+  $("collectionTotalUnits").textContent = itemTotal(items);
+  $("collectionCollectedCount").textContent = collected;
+  $("collectionPendingCount").textContent = pending;
+
+  $("collectionProgressText").textContent =
+    `${collected} de ${total} productos recogidos`;
+
+  $("collectionProgressBar").style.width =
+    (total ? collected / total * 100 : 0) + "%";
+
+  $("collectionList").innerHTML = items.map(item => {
+    const product = item.product || productFor(item.productId) || {};
+    const done = item.collected;
+
+    return `
+      <div class="collection-item ${done ? "done" : ""}">
+
+        <img
+          src="${escapeHtml(photoOf(product))}"
+          alt=""
+          onerror="this.onerror=null;this.src='${defaultPhoto()}'">
+
+        <div class="collection-item-info">
+          <strong>${escapeHtml(product.name || "Producto")}</strong>
+
+          <span>
+            ${escapeHtml(
+              product.presentation ||
+              product.cameraName ||
+              product.category ||
+              ""
+            )}
+          </span>
+
+          <small>${Number(item.qty)} unidades</small>
+        </div>
+
+        <button
+          type="button"
+          class="collection-check ${done ? "done" : ""}"
+          data-collection-toggle="${escapeHtml(item.productId)}"
+          aria-label="${done ? "Marcar pendiente" : "Marcar recogido"}">
+          ${done ? "✓" : ""}
+        </button>
+
+      </div>
+    `;
+  }).join("");
+
+  const button = $("completeCollectionBtn");
+
+  button.disabled = pending > 0;
+
+  button.textContent = pending > 0
+    ? `Faltan ${pending} productos`
+    : "Completar recogida";
+}
+
+function toggleCollectionItem(id) {
+  if (!state.collection) return;
+
+  const item = state.collection.items.find(
+    entry => String(entry.productId) === String(id)
+  );
+
   if (!item) return;
 
   item.collected = !item.collected;
 
   saveLocal();
   renderCollection();
-
-  if (config.url) scheduleCloudSave();
-
-  toast(item.collected
-    ? "Producto recogido"
-    : "Producto pendiente");
+  render();
+  scheduleCloudSave();
 }
 
-function markAllCollected() {
-  const mark = pendingCount() > 0;
+function completeCollection() {
+  if (!state.collection) return;
 
-  selectedItems().forEach(item => {
-    item.collected = mark;
-  });
+  const items = state.collection.items;
 
-  saveLocal();
-  renderCollection();
+  const total = selectedCount(items);
+  const collected = collectedCount(items);
+  const pending = total - collected;
 
-  if (config.url) scheduleCloudSave();
-
-  toast(mark
-    ? "Todos los productos marcados como recogidos"
-    : "Todos los productos marcados como pendientes");
-}
-
-function finishCollection() {
-  if (!selectedCount()) return;
-
-  if (pendingCount() > 0) {
-    if (!confirm(
-      `Todavía hay ${pendingCount()} productos pendientes. ¿Finalizar de todos modos?`
-    )) return;
-  } else {
-    if (!confirm("¿Confirmar que la recolección ha finalizado?")) {
-      return;
-    }
+  if (pending > 0) {
+    toast(`Todavía faltan ${pending} productos`);
+    return;
   }
 
   const session = {
-    ...state.current,
+    id: state.collection.id,
+    camera: state.collection.camera || "Selección general",
+    startedAt: state.current.startedAt,
+    collectionStartedAt: state.collection.startedAt,
+    collectionFinishedAt: new Date().toISOString(),
     finishedAt: new Date().toISOString(),
-    total: itemTotal(),
-    productCount: selectedCount(),
-    collectedCount: collectedCount(),
-    items: state.current.items.map(item => ({
-      ...item,
-      productName: productFor(item.productId)?.name || "Producto eliminado"
+    total: itemTotal(items),
+    productCount: total,
+    collectedCount: collected,
+    pendingCount: pending,
+    items: items.map(item => ({
+      productId: item.productId,
+      qty: item.qty,
+      collected: item.collected,
+      product: item.product ? { ...item.product } : null
     }))
   };
 
   state.sessions.unshift(session);
 
+  state.collection = null;
+
   state.current = {
     id: uid(),
-    camera: state.activeCamera,
+    camera: "Selección general",
     items: [],
-    startedAt: new Date().toISOString(),
-    status: "selection"
+    startedAt: new Date().toISOString()
   };
 
-  collectionMode = false;
-
-  $("collectionView")?.classList.add("hidden");
-  document.querySelector(".layout")?.classList.remove("hidden");
+  closeDialog("collectionDialog");
 
   mutate();
 
-  toast("Recolección finalizada y guardada en historial");
+  toast("Recogida completada y guardada en historial");
 }
 
 /* =========================================================
@@ -1069,36 +1207,43 @@ function finishCollection() {
 ========================================================= */
 
 function renderHistory() {
-  const container = $("historyList");
-  if (!container) return;
+  const list = $("historyList");
+  if (!list) return;
 
   if (!state.sessions.length) {
-    container.innerHTML = `
+    list.innerHTML = `
       <div class="empty-list">
-        <strong>Aún no hay registros.</strong>
+        <strong>Aún no hay llenados finalizados.</strong>
       </div>
     `;
     return;
   }
 
-  container.innerHTML = state.sessions.map(session => `
-    <div class="history-card">
+  list.innerHTML = state.sessions.map(session => {
+    const date = session.finishedAt
+      ? new Date(session.finishedAt).toLocaleString("es-GT")
+      : "Fecha no disponible";
 
-      <strong>${escapeHtml(session.camera || "Sin cámara")}</strong>
+    return `
+      <div class="history-card">
 
-      <p>
-        ${new Date(session.finishedAt).toLocaleString("es-GT")}
-        · ${Number(session.total || 0)} unidades
-      </p>
+        <strong>${escapeHtml(session.camera || "Selección general")}</strong>
 
-      <small>
-        ${Number(session.collectedCount || 0)}/${Number(session.productCount || 0)}
-        productos recogidos
-        · ${session.items?.length || 0} líneas
-      </small>
+        <p>
+          ${escapeHtml(date)}
+          · ${Number(session.total || 0)} unidades
+        </p>
 
-    </div>
-  `).join("");
+        <small>
+          ${Number(session.collectedCount || 0)}/
+          ${Number(session.productCount || 0)}
+          productos recogidos
+          · ${session.items?.length || 0} líneas
+        </small>
+
+      </div>
+    `;
+  }).join("");
 }
 
 /* =========================================================
@@ -1106,10 +1251,10 @@ function renderHistory() {
 ========================================================= */
 
 function renderCameras() {
-  const container = $("cameraManageList");
-  if (!container) return;
+  const list = $("cameraManageList");
+  if (!list) return;
 
-  container.innerHTML = state.cameras.map(camera => `
+  list.innerHTML = state.cameras.map(camera => `
     <div class="camera-manage-row">
 
       <span>
@@ -1117,15 +1262,28 @@ function renderCameras() {
       </span>
 
       ${state.cameras.length > 1
-        ? `<button class="tiny-tool" data-camera-delete="${escapeHtml(camera)}">Eliminar</button>`
+        ? `
+          <button
+            class="tiny-tool"
+            data-camera-delete="${escapeHtml(camera)}">
+            Eliminar
+          </button>
+        `
         : ""}
 
     </div>
   `).join("");
 }
 
+function switchCamera(name) {
+  if (!state.cameras.includes(name)) return;
+
+  state.activeCamera = name;
+  mutate();
+}
+
 /* =========================================================
-   SUPABASE: CONSERVADO PARA COMPATIBILIDAD
+   SUPABASE
 ========================================================= */
 
 function connectCloud() {
@@ -1143,7 +1301,8 @@ function connectCloud() {
 
   closeDialog("settingsDialog");
 
-  toast("Probando conexión…");
+  toast("Conexión guardada. Probando sincronización…");
+
   cloudLoad(true);
 }
 
@@ -1152,23 +1311,26 @@ function disconnectCloud() {
 
   localStorage.removeItem(CONFIG_KEY);
 
+  if (cloudInterval) clearInterval(cloudInterval);
+
   closeDialog("settingsDialog");
 
-  render();
+  renderSyncStatus();
+
   toast("Modo local activado");
 }
 
 async function cloudRequest(method = "GET", body = null) {
-  const url = config.url +
-    "/rest/v1/camera_fill_state?id=eq.shared";
+  const url =
+    config.url + "/rest/v1/camera_fill_state?id=eq.shared";
 
   const response = await fetch(url, {
     method,
     headers: {
-      "apikey": config.key,
-      "Authorization": "Bearer " + config.key,
+      apikey: config.key,
+      Authorization: "Bearer " + config.key,
       "Content-Type": "application/json",
-      "Prefer": method === "POST"
+      Prefer: method === "POST"
         ? "resolution=merge-duplicates,return=minimal"
         : "return=representation"
     },
@@ -1183,34 +1345,36 @@ async function cloudRequest(method = "GET", body = null) {
 }
 
 async function cloudLoad(showToast = false) {
-  if (!config.url) return;
+  if (!config.url || supabaseBusy) return;
 
   try {
     const rows = await cloudRequest();
 
     if (rows && rows[0]?.payload) {
-      const remote = rows[0].payload;
-
       const localTime = Number(
-        localStorage.getItem("cameraFill.lastLocalWrite") || 0
+        localStorage.getItem(LAST_WRITE_KEY) || 0
       );
 
-      const remoteTime = Number(
-        rows[0].updated_at
-          ? new Date(rows[0].updated_at).getTime()
-          : 0
-      );
+      const remoteTime = rows[0].updated_at
+        ? new Date(rows[0].updated_at).getTime()
+        : 0;
 
       if (remoteTime > localTime) {
-        state = remote;
-        ensureState();
+        state = normalizeState(rows[0].payload);
 
         saveLocal();
+
         renderCategoryFilters();
         renderProductCategoryOptions();
         render();
 
-        if (showToast) toast("Datos compartidos cargados");
+        if (state.collection) {
+          openCollection();
+        }
+
+        if (showToast) {
+          toast("Datos compartidos cargados");
+        }
 
       } else if (showToast) {
         await cloudSave();
@@ -1226,7 +1390,7 @@ async function cloudLoad(showToast = false) {
     }
 
   } catch (error) {
-    console.error(error);
+    console.error("Supabase:", error);
 
     if ($("syncStatus")) {
       $("syncStatus").textContent = "● Error de conexión";
@@ -1236,6 +1400,7 @@ async function cloudLoad(showToast = false) {
     if (showToast) {
       alert(
         "No se pudo conectar con Supabase.\n\n" +
+        "Revisa la URL, la clave y la configuración de la tabla.\n\n" +
         error.message
       );
     }
@@ -1253,10 +1418,10 @@ async function cloudSave() {
       {
         method: "POST",
         headers: {
-          "apikey": config.key,
-          "Authorization": "Bearer " + config.key,
+          apikey: config.key,
+          Authorization: "Bearer " + config.key,
           "Content-Type": "application/json",
-          "Prefer": "resolution=merge-duplicates,return=minimal"
+          Prefer: "resolution=merge-duplicates,return=minimal"
         },
         body: JSON.stringify({
           id: "shared",
@@ -1271,12 +1436,14 @@ async function cloudSave() {
     }
 
     localStorage.setItem(
-      "cameraFill.lastLocalWrite",
+      LAST_WRITE_KEY,
       String(Date.now())
     );
 
+    renderSyncStatus();
+
   } catch (error) {
-    console.error(error);
+    console.error("Error de sincronización:", error);
 
     if ($("syncStatus")) {
       $("syncStatus").textContent = "● Sin conexión";
@@ -1289,12 +1456,12 @@ async function cloudSave() {
 }
 
 function scheduleCloudSave() {
-  localStorage.setItem(
-    "cameraFill.lastLocalWrite",
-    String(Date.now())
-  );
+  try {
+    localStorage.setItem(LAST_WRITE_KEY, String(Date.now()));
+  } catch {}
 
   clearTimeout(saveTimer);
+
   saveTimer = setTimeout(cloudSave, 450);
 }
 
@@ -1320,13 +1487,16 @@ function bind() {
     }
   };
 
-  $("searchInput").oninput = renderProducts;
+  $("searchInput").oninput = render;
 
   $("filters").onclick = event => {
     const button = event.target.closest("[data-category]");
     if (!button) return;
 
-    selectCategory(button.dataset.category);
+    activeCategory = button.dataset.category;
+
+    renderCategoryFilters();
+    render();
   };
 
   $("productGrid").onclick = event => {
@@ -1341,10 +1511,13 @@ function bind() {
 
     if (button.dataset.plus) {
       changeQty(id, 1);
+
     } else if (button.dataset.minus) {
       changeQty(id, -1);
+
     } else if (button.dataset.edit) {
       openProduct(productFor(id));
+
     } else if (button.dataset.delete) {
       deleteProduct(id);
     }
@@ -1352,26 +1525,35 @@ function bind() {
 
   $("productGrid").onchange = event => {
     if (event.target.dataset.qty) {
-      setQty(event.target.dataset.qty, event.target.value);
+      setQty(
+        event.target.dataset.qty,
+        event.target.value
+      );
     }
   };
 
-  $("restockList").onclick = event => {
-    const button = event.target.closest("[data-remove]");
-    if (button) removeItem(button.dataset.remove);
+  $("productGrid").onkeydown = event => {
+    if (
+      event.key === "Enter" &&
+      event.target.dataset.qty
+    ) {
+      event.target.blur();
+    }
   };
 
   $("clearBtn").onclick = clearList;
-  $("markBtn").onclick = openFinish;
-  $("finishBtn").onclick = openFinish;
-  $("confirmFinish").onclick = finishSession;
 
-  $("collectionView").onclick = event => {
-    const button = event.target.closest("[data-collection-id]");
-    if (button) {
-      toggleCollected(button.dataset.collectionId);
+  $("markBtn").onclick = () => {
+    if (isCollecting()) {
+      openCollection();
+    } else {
+      openFinish();
     }
   };
+
+  $("finishBtn").onclick = openFinish;
+
+  $("confirmFinish").onclick = startCollection;
 
   $("settingsBtn").onclick = () => {
     $("supabaseUrl").value = config.url;
@@ -1413,7 +1595,9 @@ function bind() {
     $("newCameraName").value = "";
 
     mutate();
+
     renderCameras();
+    renderProductCategoryOptions();
 
     toast("Cámara agregada");
   };
@@ -1426,17 +1610,35 @@ function bind() {
 
     if (state.cameras.length < 2) return;
 
-    if (!confirm(`¿Eliminar la cámara "${name}"?`)) return;
+    if (!confirm("¿Eliminar la cámara " + name + "?")) return;
 
-    state.cameras = state.cameras.filter(x => x !== name);
+    state.cameras = state.cameras.filter(
+      camera => camera !== name
+    );
 
     if (state.activeCamera === name) {
       state.activeCamera = state.cameras[0];
     }
 
     mutate();
+
     renderCameras();
+    renderProductCategoryOptions();
+
+    toast("Cámara eliminada");
   };
+
+  $("footer")?.addEventListener("dblclick", () => {
+    renderHistory();
+    openDialog("historyDialog");
+  });
+
+  document.querySelector(".footer")?.addEventListener("click", event => {
+    if (event.target.closest(".sync-status")) {
+      renderHistory();
+      openDialog("historyDialog");
+    }
+  });
 
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
@@ -1454,20 +1656,14 @@ function bind() {
 async function init() {
   bind();
 
-  createCollectionView();
-
   render();
 
   await loadCatalog();
 
-  renderCategoryFilters();
-  renderProductCategoryOptions();
-  render();
-
   if (config.url) {
     cloudLoad();
 
-    setInterval(() => {
+    cloudInterval = setInterval(() => {
       cloudLoad(false);
     }, 12000);
   }
@@ -1478,7 +1674,9 @@ async function init() {
   ) {
     navigator.serviceWorker
       .register("./service-worker.js")
-      .catch(error => console.warn(error));
+      .catch(error => {
+        console.warn("Service Worker:", error);
+      });
   }
 }
 
