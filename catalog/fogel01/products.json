@@ -4,7 +4,7 @@
     "name": "Gatorlyte Cherry Lime 591 ml",
     "barcode": "0052000049008",
     "presentation": "591 ml",
-    "image": "assets/products/fogel01/gatorlyte-cherry-lime.svg",
+    "image": "assets/products/fogel01/gatorlyte-cherry-lime.png",
     "active": true
   },
   {
@@ -12,7 +12,7 @@
     "name": "Gatorlyte Strawberry Kiwi 591 ml",
     "barcode": "0052000047912",
     "presentation": "591 ml",
-    "image": "assets/products/fogel01/gatorlyte-strawberry-kiwi.svg",
+    "image": "assets/products/fogel01/gatorlyte-strawberry-kiwi.png",
     "active": true
   },
   {
@@ -20,7 +20,7 @@
     "name": "Gatorlyte Naranja",
     "barcode": "",
     "presentation": "Por confirmar",
-    "image": "assets/products/fogel01/gatorlyte-naranja.svg",
+    "image": "assets/products/fogel01/gatorlyte-naranja.png",
     "active": true
   },
   {
@@ -28,7 +28,7 @@
     "name": "Gatorade Naranja 600 ml",
     "barcode": "0036731393692",
     "presentation": "600 ml",
-    "image": "assets/products/fogel01/gatorade-naranja-600ml.svg",
+    "image": "assets/products/fogel01/gatorade-naranja-600ml.png",
     "active": true
   },
   {
@@ -36,7 +36,7 @@
     "name": "Gatorade Ponche de Frutas 600 ml",
     "barcode": "0036731393685",
     "presentation": "600 ml",
-    "image": "assets/products/fogel01/gatorade-ponche-frutas-600ml.svg",
+    "image": "assets/products/fogel01/gatorade-ponche-frutas-600ml.png",
     "active": true
   },
   {
@@ -44,7 +44,7 @@
     "name": "Gatorade Lima Limón 600 ml",
     "barcode": "0036731393715",
     "presentation": "600 ml",
-    "image": "assets/products/fogel01/gatorade-lima-limon-600ml.svg",
+    "image": "assets/products/fogel01/gatorade-lima-limon-600ml.png",
     "active": true
   },
   {
@@ -52,7 +52,7 @@
     "name": "Gatorade Uva 600 ml",
     "barcode": "0036731393708",
     "presentation": "600 ml",
-    "image": "assets/products/fogel01/gatorade-uva-600ml.svg",
+    "image": "assets/products/fogel01/gatorade-uva-600ml.png",
     "active": true
   },
   {
@@ -60,7 +60,7 @@
     "name": "Hidravida Fresa 625 ml",
     "barcode": "7501125180910",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidravida-fresa.svg",
+    "image": "assets/products/fogel01/hidravida-fresa.png",
     "active": true
   },
   {
@@ -68,7 +68,7 @@
     "name": "Hidravida Fresa Kiwi 625 ml",
     "barcode": "7501125171512",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidravida-fresa-kiwi-625ml.svg",
+    "image": "assets/products/fogel01/hidravida-fresa-kiwi-625ml.png",
     "active": true
   },
   {
@@ -76,7 +76,7 @@
     "name": "Hidravida Uva 625 ml",
     "barcode": "7501125171536",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidravida-uva-625ml.svg",
+    "image": "assets/products/fogel01/hidravida-uva-625ml.png",
     "active": true
   },
   {
@@ -84,7 +84,7 @@
     "name": "Hidravida Mora Azul 625 ml",
     "barcode": "7501125188015",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidravida-mora-azul-625ml.svg",
+    "image": "assets/products/fogel01/hidravida-mora-azul-625ml.png",
     "active": true
   },
   {
@@ -92,7 +92,7 @@
     "name": "Hidravida Maracuyá 625 ml",
     "barcode": "7503041640608",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidravida-maracuya-625ml.svg",
+    "image": "assets/products/fogel01/hidravida-maracuya-625ml.png",
     "active": true
   },
   {
@@ -100,7 +100,7 @@
     "name": "Hidralife Zero Ponche de Frutas 625 ml",
     "barcode": "",
     "presentation": "625 ml",
-    "image": "assets/products/fogel01/hidralife-zero-ponche-frutas-625ml.svg",
+    "image": "assets/products/fogel01/hidralife-zero-ponche-frutas-625ml.png",
     "active": true
   },
   {
@@ -108,7 +108,7 @@
     "name": "Hidralife Limón",
     "barcode": "",
     "presentation": "Por confirmar",
-    "image": "assets/products/fogel01/hidralife-limon.svg",
+    "image": "assets/products/fogel01/hidralife-limon.png",
     "active": true
   },
   {
@@ -116,7 +116,7 @@
     "name": "Hidralife Blue Raspberry",
     "barcode": "",
     "presentation": "Por confirmar",
-    "image": "assets/products/fogel01/hidralife-blue-raspberry.svg",
+    "image": "assets/products/fogel01/hidralife-blue-raspberry.png",
     "active": true
   },
   {
@@ -124,7 +124,7 @@
     "name": "Té Frío Lipton Durazno 500 ml",
     "barcode": "7401005910180",
     "presentation": "500 ml",
-    "image": "assets/products/fogel01/lipton-durazno-500ml.svg",
+    "image": "assets/products/fogel01/lipton-durazno-500ml.png",
     "active": true
   },
   {
@@ -132,7 +132,7 @@
     "name": "Té Frío Lipton Frambuesa 500 ml",
     "barcode": "7401005910197",
     "presentation": "500 ml",
-    "image": "assets/products/fogel01/lipton-frambuesa-500ml.svg",
+    "image": "assets/products/fogel01/lipton-frambuesa-500ml.png",
     "active": true
   },
   {
@@ -140,7 +140,7 @@
     "name": "Té Frío Lipton Limón 500 ml",
     "barcode": "7401005910173",
     "presentation": "500 ml",
-    "image": "assets/products/fogel01/lipton-limon-500ml.svg",
+    "image": "assets/products/fogel01/lipton-limon-500ml.png",
     "active": true
   },
   {
@@ -148,7 +148,7 @@
     "name": "Té Frío Lipton Frambuesa 2.5 L",
     "barcode": "7401005913600",
     "presentation": "2.5 L",
-    "image": "assets/products/fogel01/lipton-frambuesa-2500ml.svg",
+    "image": "assets/products/fogel01/lipton-frambuesa-2500ml.png",
     "active": true
   },
   {
@@ -156,7 +156,7 @@
     "name": "Té Frío Lipton Limón 2.5 L",
     "barcode": "7401005913624",
     "presentation": "2.5 L",
-    "image": "assets/products/fogel01/lipton-limon-2500ml.svg",
+    "image": "assets/products/fogel01/lipton-limon-2500ml.png",
     "active": true
   },
   {
@@ -164,7 +164,7 @@
     "name": "Té Frío Lipton Durazno 2.5 L",
     "barcode": "7401005913617",
     "presentation": "2.5 L",
-    "image": "assets/products/fogel01/lipton-durazno-2500ml.svg",
+    "image": "assets/products/fogel01/lipton-durazno-2500ml.png",
     "active": true
   },
   {
@@ -172,7 +172,7 @@
     "name": "Aloe Vera Del Monte",
     "barcode": "",
     "presentation": "Por confirmar",
-    "image": "assets/products/fogel01/aloe-vera-del-monte.svg",
+    "image": "assets/products/fogel01/aloe-vera-del-monte.png",
     "active": true
   },
   {
@@ -180,7 +180,7 @@
     "name": "Saviloe",
     "barcode": "",
     "presentation": "Por confirmar",
-    "image": "assets/products/fogel01/saviloe.svg",
+    "image": "assets/products/fogel01/saviloe.png",
     "active": true
   }
 ]
