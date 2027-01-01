@@ -1,0 +1,186 @@
+[
+  {
+    "id": "fogel01-001",
+    "name": "Gatorlyte Cherry Lime 591 ml",
+    "barcode": "0052000049008",
+    "presentation": "591 ml",
+    "image": "assets/products/fogel01/gatorlyte-cherry-lime.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-002",
+    "name": "Gatorlyte Strawberry Kiwi 591 ml",
+    "barcode": "0052000047912",
+    "presentation": "591 ml",
+    "image": "assets/products/fogel01/gatorlyte-strawberry-kiwi.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-003",
+    "name": "Gatorlyte Naranja",
+    "barcode": "",
+    "presentation": "Por confirmar",
+    "image": "assets/products/fogel01/gatorlyte-naranja.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-004",
+    "name": "Gatorade Naranja 600 ml",
+    "barcode": "0036731393692",
+    "presentation": "600 ml",
+    "image": "assets/products/fogel01/gatorade-naranja-600ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-005",
+    "name": "Gatorade Ponche de Frutas 600 ml",
+    "barcode": "0036731393685",
+    "presentation": "600 ml",
+    "image": "assets/products/fogel01/gatorade-ponche-frutas-600ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-006",
+    "name": "Gatorade Lima Limón 600 ml",
+    "barcode": "0036731393715",
+    "presentation": "600 ml",
+    "image": "assets/products/fogel01/gatorade-lima-limon-600ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-007",
+    "name": "Gatorade Uva 600 ml",
+    "barcode": "0036731393708",
+    "presentation": "600 ml",
+    "image": "assets/products/fogel01/gatorade-uva-600ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-008",
+    "name": "Hidravida Fresa 625 ml",
+    "barcode": "7501125180910",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidravida-fresa.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-009",
+    "name": "Hidravida Fresa Kiwi 625 ml",
+    "barcode": "7501125171512",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidravida-fresa-kiwi-625ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-010",
+    "name": "Hidravida Uva 625 ml",
+    "barcode": "7501125171536",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidravida-uva-625ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-011",
+    "name": "Hidravida Mora Azul 625 ml",
+    "barcode": "7501125188015",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidravida-mora-azul-625ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-012",
+    "name": "Hidravida Maracuyá 625 ml",
+    "barcode": "7503041640608",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidravida-maracuya-625ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-013",
+    "name": "Hidralife Zero Ponche de Frutas 625 ml",
+    "barcode": "",
+    "presentation": "625 ml",
+    "image": "assets/products/fogel01/hidralife-zero-ponche-frutas-625ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-014",
+    "name": "Hidralife Limón",
+    "barcode": "",
+    "presentation": "Por confirmar",
+    "image": "assets/products/fogel01/hidralife-limon.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-015",
+    "name": "Hidralife Blue Raspberry",
+    "barcode": "",
+    "presentation": "Por confirmar",
+    "image": "assets/products/fogel01/hidralife-blue-raspberry.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-016",
+    "name": "Té Frío Lipton Durazno 500 ml",
+    "barcode": "7401005910180",
+    "presentation": "500 ml",
+    "image": "assets/products/fogel01/lipton-durazno-500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-017",
+    "name": "Té Frío Lipton Frambuesa 500 ml",
+    "barcode": "7401005910197",
+    "presentation": "500 ml",
+    "image": "assets/products/fogel01/lipton-frambuesa-500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-018",
+    "name": "Té Frío Lipton Limón 500 ml",
+    "barcode": "7401005910173",
+    "presentation": "500 ml",
+    "image": "assets/products/fogel01/lipton-limon-500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-019",
+    "name": "Té Frío Lipton Frambuesa 2.5 L",
+    "barcode": "7401005913600",
+    "presentation": "2.5 L",
+    "image": "assets/products/fogel01/lipton-frambuesa-2500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-020",
+    "name": "Té Frío Lipton Limón 2.5 L",
+    "barcode": "7401005913624",
+    "presentation": "2.5 L",
+    "image": "assets/products/fogel01/lipton-limon-2500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-021",
+    "name": "Té Frío Lipton Durazno 2.5 L",
+    "barcode": "7401005913617",
+    "presentation": "2.5 L",
+    "image": "assets/products/fogel01/lipton-durazno-2500ml.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-022",
+    "name": "Aloe Vera Del Monte",
+    "barcode": "",
+    "presentation": "Por confirmar",
+    "image": "assets/products/fogel01/aloe-vera-del-monte.svg",
+    "active": true
+  },
+  {
+    "id": "fogel01-023",
+    "name": "Saviloe",
+    "barcode": "",
+    "presentation": "Por confirmar",
+    "image": "assets/products/fogel01/saviloe.svg",
+    "active": true
+  }
+]
