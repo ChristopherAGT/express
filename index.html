@@ -1,315 +1,750 @@
-
 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
   <meta name="theme-color" content="#071326">
-  <meta name="description" content="Sistema de reposición y control de productos CAMERA FILL.">
+  <meta name="description" content="Asistente visual para preparar y completar el llenado de cámaras refrigeradas.">
+
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/camera-fill-icon.png">
   <link rel="stylesheet" href="style.css">
-  <title>CAMERA FILL · Reposición</title>
+
+  <title>CAMERA FILL · Asistente de llenado</title>
 </head>
+
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <img src="assets/camera-fill-icon.png" class="brand-icon" alt="">
-    <div>
-      <div class="brand-title">CAMERA <span>FILL</span></div>
-      <div class="brand-sub">SISTEMA DE REPOSICIÓN</div>
+  <!-- =====================================================
+       ENCABEZADO
+  ====================================================== -->
+
+  <header class="topbar">
+
+    <div class="brand">
+      <img
+        src="assets/camera-fill-icon.png"
+        alt=""
+        class="brand-icon"
+      >
+
+      <div>
+        <div class="brand-title">CAMERA <span>FILL</span></div>
+        <div class="brand-sub">ASISTENTE DE LLENADO</div>
+      </div>
     </div>
-  </div>
 
-  <div class="top-actions">
-    <button class="icon-btn" id="historyBtn" title="Historial">◷</button>
-    <button class="icon-btn" id="cameraManageBtn" title="Administrar categorías">▣</button>
-    <button class="icon-btn" id="settingsBtn" title="Configuración">⚙</button>
-  </div>
-</header>
+    <div class="top-actions">
 
-<main class="layout">
+      <button
+        type="button"
+        class="icon-btn"
+        id="historyBtn"
+        title="Historial"
+        aria-label="Historial"
+      >◷</button>
 
-  <section class="catalog-panel">
+      <button
+        type="button"
+        class="icon-btn"
+        id="cameraManageBtn"
+        title="Administrar cámaras"
+        aria-label="Administrar cámaras"
+      >▣</button>
 
-    <div class="toolbar">
-      <label class="search">
-        <span>⌕</span>
-        <input id="searchInput" type="search"
-          placeholder="Buscar producto o código..."
-          autocomplete="off">
+      <button
+        type="button"
+        class="icon-btn"
+        id="settingsBtn"
+        title="Configuración"
+        aria-label="Configuración"
+      >⚙</button>
+
+    </div>
+
+  </header>
+
+
+  <!-- =====================================================
+       CONTENIDO PRINCIPAL
+  ====================================================== -->
+
+  <main class="layout">
+
+    <!-- CATÁLOGO -->
+
+    <section class="catalog-panel">
+
+      <div class="toolbar">
+
+        <label class="search">
+          <span>⌕</span>
+
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="Buscar producto o código..."
+            autocomplete="off"
+          >
+        </label>
+
+        <button
+          type="button"
+          class="primary-btn"
+          id="addProductBtn"
+        >
+          ＋ Agregar producto
+        </button>
+
+      </div>
+
+
+      <!-- FILTROS DINÁMICOS DESDE categories.json -->
+
+      <nav
+        class="filters"
+        id="filters"
+        aria-label="Categorías de cámaras"
+      >
+
+        <button
+          type="button"
+          class="filter active"
+          data-category="Todos"
+        >
+          Todos
+        </button>
+
+      </nav>
+
+
+      <!-- ENCABEZADO DEL CATÁLOGO -->
+
+      <div class="section-heading">
+
+        <div>
+          <h1>Catálogo de productos</h1>
+          <p>Selecciona los productos que necesitas reponer.</p>
+        </div>
+
+        <span class="count-pill" id="productCount">
+          0 productos
+        </span>
+
+      </div>
+
+
+      <!-- PRODUCTOS -->
+
+      <div
+        id="productGrid"
+        class="product-grid"
+      ></div>
+
+
+      <!-- CATÁLOGO VACÍO -->
+
+      <div
+        id="emptyCatalog"
+        class="empty-state hidden"
+      >
+
+        <div class="empty-icon">▣</div>
+
+        <h3>Tu catálogo está vacío</h3>
+
+        <p>
+          Agrega el primer producto con su fotografía,
+          nombre y código.
+        </p>
+
+        <button
+          type="button"
+          class="primary-btn"
+          id="emptyAddBtn"
+        >
+          ＋ Agregar primer producto
+        </button>
+
+      </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         LISTA DE REPOSICIÓN
+    ====================================================== -->
+
+    <aside class="list-panel">
+
+      <div class="list-head">
+
+        <div class="list-title">
+
+          <span class="list-icon">▤</span>
+
+          <div>
+            <h2>Lista de reposición</h2>
+            <p id="sessionLabel">Llenado actual</p>
+          </div>
+
+        </div>
+
+        <span class="count-pill" id="selectedCount">
+          0 productos
+        </span>
+
+      </div>
+
+
+      <!-- PRODUCTOS SELECCIONADOS -->
+
+      <div
+        id="restockList"
+        class="restock-list"
+      ></div>
+
+
+      <!-- LISTA VACÍA -->
+
+      <div
+        id="emptyList"
+        class="empty-list"
+      >
+        <div>🛒</div>
+        <strong>Aún no agregas productos</strong>
+        <span>Las cantidades aparecerán aquí.</span>
+      </div>
+
+
+      <!-- TOTAL -->
+
+      <div class="list-total">
+
+        <div>
+          <span class="cart-icon">🛒</span>
+          <span>Total por recoger</span>
+        </div>
+
+        <strong>
+          <b id="totalUnits">0</b>
+          <small>unidades</small>
+        </strong>
+
+      </div>
+
+
+      <!-- PROGRESO DE RECOGIDA -->
+
+      <div class="progress-wrap">
+
+        <div class="progress-label">
+          <span>Progreso de recogida</span>
+          <b id="progressText">0 de 0</b>
+        </div>
+
+        <div class="progress">
+          <i id="progressBar"></i>
+        </div>
+
+      </div>
+
+
+      <!-- ACCIONES -->
+
+      <div class="list-actions">
+
+        <button
+          type="button"
+          class="secondary-btn"
+          id="clearBtn"
+        >
+          ↻ Limpiar lista
+        </button>
+
+        <button
+          type="button"
+          class="mark-btn"
+          id="markBtn"
+        >
+          ✓ Revisar lista
+        </button>
+
+        <button
+          type="button"
+          class="finish-btn"
+          id="finishBtn"
+          disabled
+        >
+          ⚑ Finalizar llenado <span>›</span>
+        </button>
+
+      </div>
+
+    </aside>
+
+  </main>
+
+
+  <!-- =====================================================
+       PIE DE PÁGINA
+  ====================================================== -->
+
+  <footer class="footer" id="footer">
+
+    <span>
+      CAMERA FILL <b>·</b> Herramienta de reposición
+    </span>
+
+    <span
+      id="syncStatus"
+      class="sync-status"
+    >
+      ● Modo local
+    </span>
+
+  </footer>
+
+
+  <!-- =====================================================
+       DIÁLOGO: PRODUCTO
+  ====================================================== -->
+
+  <dialog id="productDialog" class="modal">
+
+    <form id="productForm" method="dialog">
+
+      <div class="modal-head">
+
+        <div>
+          <span class="eyebrow">CATÁLOGO</span>
+          <h2 id="productDialogTitle">Agregar producto</h2>
+        </div>
+
+        <button
+          type="button"
+          class="close-btn"
+          data-close="productDialog"
+          aria-label="Cerrar"
+        >×</button>
+
+      </div>
+
+
+      <input
+        type="hidden"
+        id="productId"
+      >
+
+
+      <!-- FOTOGRAFÍA -->
+
+      <label
+        class="photo-picker"
+        for="productPhoto"
+      >
+
+        <img
+          id="photoPreview"
+          src="assets/camera-fill-icon.png"
+          alt="Vista previa"
+        >
+
+        <span>
+          <b>Agregar fotografía</b>
+          <small>
+            Toca para tomar una foto o elegirla de tu galería
+          </small>
+        </span>
+
+        <input
+          id="productPhoto"
+          type="file"
+          accept="image/*"
+          capture="environment"
+        >
+
       </label>
 
-      <button class="primary-btn" id="addProductBtn">
-        ＋ Agregar producto
-      </button>
-    </div>
 
-    <div class="category-heading">
-      <div>
-        <span class="eyebrow">SELECCIÓN DE CATEGORÍA</span>
-        <h2>Áreas de reposición</h2>
+      <!-- DATOS DEL PRODUCTO -->
+
+      <div class="form-grid">
+
+        <label>
+          Nombre del producto
+
+          <input
+            id="productName"
+            required
+            maxlength="90"
+            placeholder="Ej. Agua pura 600 ml"
+          >
+        </label>
+
+
+        <label>
+          Código de barras
+
+          <input
+            id="productBarcode"
+            inputmode="numeric"
+            maxlength="40"
+            placeholder="Escanea o escribe el código"
+          >
+        </label>
+
+
+        <label>
+          Categoría
+
+          <select id="productCategory"></select>
+        </label>
+
+
+        <label>
+          Presentación
+
+          <input
+            id="productPresentation"
+            maxlength="40"
+            placeholder="Lata, botella, paquete..."
+          >
+        </label>
+
       </div>
-    </div>
 
-    <nav class="filters" id="filters">
-      <button class="filter active" data-category="Todos">Todos</button>
-    </nav>
 
-    <div class="section-heading">
-      <div>
-        <h1>Catálogo de productos</h1>
-        <p>Selecciona los artículos que necesitas reponer.</p>
+      <div class="modal-actions">
+
+        <button
+          type="button"
+          class="secondary-btn"
+          data-close="productDialog"
+        >
+          Cancelar
+        </button>
+
+        <button
+          class="primary-btn"
+          type="submit"
+        >
+          Guardar producto
+        </button>
+
       </div>
-      <span class="count-pill" id="productCount">0 productos</span>
-    </div>
 
-    <div id="productGrid" class="product-grid"></div>
+    </form>
 
-    <div id="emptyCatalog" class="empty-state hidden">
-      <div class="empty-icon">▣</div>
-      <h3>No hay productos disponibles</h3>
-      <p>Esta categoría todavía no tiene productos registrados.</p>
-      <button class="primary-btn" id="emptyAddBtn">
-        ＋ Agregar producto
-      </button>
-    </div>
+  </dialog>
 
-  </section>
 
-  <aside class="list-panel">
+  <!-- =====================================================
+       DIÁLOGO: FINALIZAR LLENADO
+  ====================================================== -->
 
-    <div class="list-head">
-      <div class="list-title">
-        <span class="list-icon">▤</span>
-        <div>
-          <h2>Lista de reposición</h2>
-          <p id="sessionLabel">Solicitud actual</p>
-        </div>
-      </div>
-      <span class="count-pill" id="selectedCount">0 productos</span>
-    </div>
-
-    <div id="restockList" class="restock-list"></div>
-
-    <div id="emptyList" class="empty-list">
-      <div>🛒</div>
-      <strong>Tu lista está vacía</strong>
-      <span>Selecciona productos del catálogo.</span>
-    </div>
-
-    <div class="list-total">
-      <div>
-        <span class="cart-icon">🛒</span>
-        <span>Total por reponer</span>
-      </div>
-      <strong>
-        <b id="totalUnits">0</b>
-        <small>unidades</small>
-      </strong>
-    </div>
-
-    <div class="progress-wrap">
-      <div class="progress-label">
-        <span>Progreso de recogida</span>
-        <b id="progressText">0 de 0</b>
-      </div>
-      <div class="progress">
-        <i id="progressBar"></i>
-      </div>
-    </div>
-
-    <div class="list-actions">
-      <button class="secondary-btn" id="clearBtn">↻ Limpiar</button>
-      <button class="mark-btn" id="markBtn">✓ Marcar pendientes</button>
-      <button class="finish-btn" id="finishBtn">
-        Finalizar solicitud <span>›</span>
-      </button>
-    </div>
-
-  </aside>
-</main>
-
-<footer class="footer" id="footer">
-  <span>CAMERA FILL <b>·</b> Control de reposición</span>
-  <span id="syncStatus" class="sync-status">● Modo local</span>
-</footer>
-
-<!-- PRODUCTO -->
-
-<dialog id="productDialog" class="modal">
-  <form id="productForm" method="dialog">
+  <dialog id="finishDialog" class="modal">
 
     <div class="modal-head">
+
       <div>
-        <span class="eyebrow">CATÁLOGO</span>
-        <h2 id="productDialogTitle">Agregar producto</h2>
+        <span class="eyebrow">CONFIRMACIÓN</span>
+        <h2>Finalizar llenado</h2>
       </div>
-      <button type="button" class="close-btn" data-close="productDialog">×</button>
-    </div>
 
-    <input type="hidden" id="productId">
-
-    <label class="photo-picker" for="productPhoto">
-      <img id="photoPreview" src="assets/camera-fill-icon.png" alt="">
-      <span>
-        <b>Agregar fotografía</b>
-        <small>Toca para tomar una foto o elegirla de tu galería.</small>
-      </span>
-      <input id="productPhoto" type="file" accept="image/*" capture="environment">
-    </label>
-
-    <div class="form-grid">
-
-      <label>
-        Nombre del producto
-        <input id="productName" required maxlength="90"
-          placeholder="Ej. Agua pura 600 ml">
-      </label>
-
-      <label>
-        Código de barras
-        <input id="productBarcode" inputmode="numeric"
-          maxlength="40" placeholder="Código del producto">
-      </label>
-
-      <label>
-        Categoría
-        <select id="productCategory"></select>
-      </label>
-
-      <label>
-        Presentación
-        <input id="productPresentation" maxlength="40"
-          placeholder="Botella, lata, paquete...">
-      </label>
+      <button
+        type="button"
+        class="close-btn"
+        data-close="finishDialog"
+        aria-label="Cerrar"
+      >×</button>
 
     </div>
+
+
+    <p class="modal-copy">
+      Revisa los productos y las cantidades solicitadas.
+      Al confirmar, comenzarás la etapa de recogida.
+      Podrás marcar cada producto cuando lo hayas recogido.
+    </p>
+
+
+    <!-- RESUMEN -->
+
+    <div class="summary-box">
+
+      <div>
+        <span>Productos en la lista</span>
+        <b id="finishProducts">0</b>
+      </div>
+
+      <div>
+        <span>Productos recogidos</span>
+        <b id="finishCollected">0</b>
+      </div>
+
+      <div>
+        <span>Productos pendientes</span>
+        <b id="finishPending">0</b>
+      </div>
+
+      <div class="summary-total">
+        <span>Total de unidades</span>
+        <b id="finishUnits">0</b>
+      </div>
+
+    </div>
+
+
+    <p
+      id="pendingWarning"
+      class="warning hidden"
+    >
+      La recogida todavía no ha comenzado.
+      Los productos aparecerán en una pantalla independiente
+      para que puedas confirmar cada uno.
+    </p>
+
 
     <div class="modal-actions">
-      <button type="button" class="secondary-btn" data-close="productDialog">Cancelar</button>
-      <button class="primary-btn" type="submit">Guardar producto</button>
+
+      <button
+        type="button"
+        class="secondary-btn"
+        data-close="finishDialog"
+      >
+        Regresar
+      </button>
+
+      <button
+        type="button"
+        class="finish-btn"
+        id="confirmFinish"
+      >
+        Confirmar y comenzar recogida
+      </button>
+
     </div>
 
-  </form>
-</dialog>
+  </dialog>
 
-<!-- FINALIZAR SOLICITUD -->
 
-<dialog id="finishDialog" class="modal">
+  <!-- =====================================================
+       DIÁLOGO: HISTORIAL
+  ====================================================== -->
 
-  <div class="modal-head">
-    <div>
-      <span class="eyebrow">CONFIRMACIÓN</span>
-      <h2>Finalizar solicitud</h2>
+  <dialog id="historyDialog" class="modal">
+
+    <div class="modal-head">
+
+      <div>
+        <span class="eyebrow">REGISTRO</span>
+        <h2>Historial de llenados</h2>
+      </div>
+
+      <button
+        type="button"
+        class="close-btn"
+        data-close="historyDialog"
+        aria-label="Cerrar"
+      >×</button>
+
     </div>
-    <button class="close-btn" data-close="finishDialog">×</button>
-  </div>
 
-  <p class="modal-copy">
-    Confirma los productos y cantidades que necesitas reponer.
-  </p>
 
-  <div class="summary-box">
-    <div><span>Productos seleccionados</span><b id="finishProducts">0</b></div>
-    <div><span>Productos recogidos</span><b id="finishCollected">0</b></div>
-    <div><span>Productos pendientes</span><b id="finishPending">0</b></div>
-    <div class="summary-total"><span>Total de unidades</span><b id="finishUnits">0</b></div>
-  </div>
+    <div
+      id="historyList"
+      class="history-list"
+    ></div>
 
-  <p id="pendingWarning" class="warning hidden">
-    Hay productos pendientes de recogida.
-  </p>
 
-  <div class="modal-actions">
-    <button class="secondary-btn" data-close="finishDialog">Regresar</button>
-    <button class="finish-btn" id="confirmFinish">Confirmar solicitud</button>
-  </div>
+    <div class="modal-actions">
 
-</dialog>
+      <button
+        type="button"
+        class="secondary-btn"
+        data-close="historyDialog"
+      >
+        Cerrar
+      </button>
 
-<!-- HISTORIAL -->
-
-<dialog id="historyDialog" class="modal">
-  <div class="modal-head">
-    <div>
-      <span class="eyebrow">REGISTRO</span>
-      <h2>Historial de llenados</h2>
     </div>
-    <button class="close-btn" data-close="historyDialog">×</button>
-  </div>
 
-  <div id="historyList" class="history-list"></div>
+  </dialog>
 
-  <div class="modal-actions">
-    <button class="secondary-btn" data-close="historyDialog">Cerrar</button>
-  </div>
-</dialog>
 
-<!-- CONFIGURACIÓN -->
+  <!-- =====================================================
+       DIÁLOGO: CONFIGURACIÓN SUPABASE
+  ====================================================== -->
 
-<dialog id="settingsDialog" class="modal">
-  <div class="modal-head">
-    <div>
-      <span class="eyebrow">CONFIGURACIÓN</span>
-      <h2>Sincronización compartida</h2>
+  <dialog id="settingsDialog" class="modal">
+
+    <div class="modal-head">
+
+      <div>
+        <span class="eyebrow">CONFIGURACIÓN</span>
+        <h2>Sincronización compartida</h2>
+      </div>
+
+      <button
+        type="button"
+        class="close-btn"
+        data-close="settingsDialog"
+        aria-label="Cerrar"
+      >×</button>
+
     </div>
-    <button class="close-btn" data-close="settingsDialog">×</button>
-  </div>
 
-  <p class="modal-copy">
-    Configura Supabase para compartir los datos entre dispositivos.
-  </p>
 
-  <div class="form-grid one-col">
-    <label>
-      URL del proyecto Supabase
-      <input id="supabaseUrl" placeholder="https://tu-proyecto.supabase.co">
-    </label>
+    <p class="modal-copy">
+      Conecta un proyecto Supabase para compartir catálogo
+      y listas entre teléfonos. Sin conexión, la aplicación
+      seguirá funcionando en este dispositivo.
+    </p>
 
-    <label>
-      Clave pública
-      <input id="supabaseKey" placeholder="Clave anon o publishable">
-    </label>
-  </div>
 
-  <div class="setup-note">
-    Consulta el README del proyecto para configurar la base de datos.
-  </div>
+    <div class="form-grid one-col">
 
-  <div class="modal-actions">
-    <button class="secondary-btn" id="disconnectBtn">Modo local</button>
-    <button class="primary-btn" id="connectBtn">Guardar conexión</button>
-  </div>
-</dialog>
+      <label>
+        URL del proyecto Supabase
 
-<!-- ADMINISTRACIÓN DE CATEGORÍAS -->
+        <input
+          id="supabaseUrl"
+          type="url"
+          placeholder="https://tu-proyecto.supabase.co"
+        >
+      </label>
 
-<dialog id="cameraDialog" class="modal">
-  <div class="modal-head">
-    <div>
-      <span class="eyebrow">CATEGORÍAS</span>
-      <h2>Administrar categorías</h2>
+
+      <label>
+        Clave pública (anon / publishable)
+
+        <input
+          id="supabaseKey"
+          type="password"
+          placeholder="sb_publishable_... o clave anon"
+          autocomplete="off"
+        >
+      </label>
+
     </div>
-    <button class="close-btn" data-close="cameraDialog">×</button>
-  </div>
 
-  <div id="cameraManageList" class="camera-manage-list"></div>
 
-  <form id="cameraForm" class="inline-form">
-    <input id="newCameraName" required maxlength="50"
-      placeholder="Nombre de la categoría">
-    <button class="primary-btn">＋ Agregar</button>
-  </form>
+    <div class="setup-note">
+      <b>¿Aún no tienes Supabase?</b>
+      <br>
+      Consulta el archivo README incluido en el proyecto.
+      Contiene los pasos y el SQL para preparar la base de datos.
+    </div>
 
-  <div class="modal-actions">
-    <button class="secondary-btn" data-close="cameraDialog">Cerrar</button>
-  </div>
-</dialog>
 
-<div id="toast" class="toast" role="status"></div>
+    <div class="modal-actions">
 
-<script src="app.js"></script>
+      <button
+        type="button"
+        class="secondary-btn"
+        id="disconnectBtn"
+      >
+        Usar solo este dispositivo
+      </button>
+
+      <button
+        type="button"
+        class="primary-btn"
+        id="connectBtn"
+      >
+        Guardar conexión
+      </button>
+
+    </div>
+
+  </dialog>
+
+
+  <!-- =====================================================
+       DIÁLOGO: ADMINISTRAR CÁMARAS
+  ====================================================== -->
+
+  <dialog id="cameraDialog" class="modal">
+
+    <div class="modal-head">
+
+      <div>
+        <span class="eyebrow">CÁMARAS</span>
+        <h2>Administrar cámaras</h2>
+      </div>
+
+      <button
+        type="button"
+        class="close-btn"
+        data-close="cameraDialog"
+        aria-label="Cerrar"
+      >×</button>
+
+    </div>
+
+
+    <div
+      id="cameraManageList"
+      class="camera-manage-list"
+    ></div>
+
+
+    <form
+      id="cameraForm"
+      class="inline-form"
+    >
+
+      <input
+        id="newCameraName"
+        required
+        maxlength="50"
+        placeholder="Nombre de la cámara"
+      >
+
+      <button
+        type="submit"
+        class="primary-btn"
+      >
+        ＋ Agregar
+      </button>
+
+    </form>
+
+
+    <div class="modal-actions">
+
+      <button
+        type="button"
+        class="secondary-btn"
+        data-close="cameraDialog"
+      >
+        Cerrar
+      </button>
+
+    </div>
+
+  </dialog>
+
+
+  <!-- =====================================================
+       NOTIFICACIONES
+  ====================================================== -->
+
+  <div
+    id="toast"
+    class="toast"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+
+  <!-- =====================================================
+       JAVASCRIPT PRINCIPAL
+  ====================================================== -->
+
+  <script src="app.js"></script>
+
 </body>
 </html>
